@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.skin.jiancai
 
+import androidx.compose.runtime.Stable
 import com.kingzcheung.xime.keyboard.GestureAction
 import com.kingzcheung.xime.keyboard.OverlayRoute
 import com.kingzcheung.xime.keyboard.PanelType
@@ -17,6 +18,7 @@ internal enum class JiancaiOverlay {
     SYMBOL_PANEL,
 }
 
+@Stable
 internal class JiancaiActionBridge(
     private val viewModel: KeyboardViewModel,
     private val callbacks: KeyboardCallbacks,

@@ -3078,7 +3078,25 @@ fun KeyboardView(
                     LocalCandidateBarScale provides candidateBarScaleState.floatValue) {
                     // The closing curtain retains its content. A quick reopen must start a new list.
                     key(candidatePageOpening, state.inputSessionId) {
-                        renderExpandedCandidates()
+                        if (jiancaiSkinEnabled && sentenceEdit == null && !showHandwritingCandidates && !isHandwritingPage) {
+                            com.kingzcheung.xime.ui.skin.jiancai.JiancaiExpandedCandidatesSwitch(
+                                session = jiancaiSession,
+                                candidateState = candidateState,
+                                onCandidateSelect = { index, isGlobal ->
+                                    val globalSelect = callbacks.onGlobalCandidateSelect
+                                    if (isGlobal && globalSelect != null) {
+                                        globalSelect(index)
+                                    } else {
+                                        callbacks.onCandidateSelect(index)
+                                    }
+                                },
+                                onDelete = { callbacks.onKeyPress("delete", false) },
+                                onClose = { viewModel.setCandidatePageExpanded(false) },
+                                modifier = panelMaterial.fillMaxSize(),
+                            )
+                        } else {
+                            renderExpandedCandidates()
+                        }
                     }
                 }
             }

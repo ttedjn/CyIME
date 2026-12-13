@@ -131,13 +131,14 @@ internal fun JiancaiCandidateBar(
                 ) {
                     Row(
                         modifier = Modifier
+                            .height(28.dp)
                             .clip(RoundedCornerShape(6.dp))
                             .background(Color(0xFF1C1C1C))
                             .border(0.8.dp, Color(0xFF333333), RoundedCornerShape(6.dp))
                             .clickable {
                                 if (onPreeditClick != null) onPreeditClick() else bridge.openBaiduPanel()
                             }
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                            .padding(horizontal = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
@@ -173,10 +174,9 @@ internal fun JiancaiCandidateBar(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    itemsIndexed(words) { idx, word ->
+                    itemsIndexed(words, key = { idx, _ -> idx }) { idx, word ->
                         val isFirst = idx == 0 && hasCandidates
-                        val comment = cs.candidateComments.getOrNull(idx).orEmpty()
-                        Row(
+                        Box(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(6.dp))
@@ -185,7 +185,7 @@ internal fun JiancaiCandidateBar(
                                     if (hasCandidates) onCandidateSelect(idx) else onAssociationSelect(idx)
                                 }
                                 .padding(horizontal = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = word,
@@ -195,15 +195,6 @@ internal fun JiancaiCandidateBar(
                                 fontFamily = fontFamily,
                                 maxLines = 1,
                             )
-                            if (comment.isNotEmpty()) {
-                                Text(
-                                    text = " $comment",
-                                    color = JiancaiTokens.HintText,
-                                    fontSize = 11.sp,
-                                    fontFamily = fontFamily,
-                                    maxLines = 1,
-                                )
-                            }
                         }
                     }
                 }

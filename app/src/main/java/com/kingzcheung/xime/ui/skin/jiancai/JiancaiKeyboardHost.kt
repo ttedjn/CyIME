@@ -37,6 +37,9 @@ internal fun rememberJiancaiSkinEnabled(): Boolean {
     var enabled by remember(context) {
         mutableStateOf(SettingsPreferences.isJiancaiSkinEnabled(context))
     }
+    LaunchedEffect(enabled) {
+        if (enabled) JiancaiAssets.preloadAsync(context)
+    }
     DisposableEffect(context) {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -239,6 +242,7 @@ internal fun JiancaiMainKeyboardSwitch(
                     viewModel = session.viewModel,
                     callbacks = session.callbacks,
                     bridge = session.bridge,
+                    candidateState = candidateState,
                     isAsciiMode = keyboardState is KeyboardLayoutState.English || uiState.isAsciiMode,
                     onKeyPress = dispatchKeyPress,
                 )
@@ -335,6 +339,33 @@ internal fun JiancaiEditOverlaySwitch(
             bridge = session.bridge,
             onClose = { session.viewModel.closeOverlay() },
             onKeyPress = session.stableOnKeyPress,
+        )
+    }
+}
+
+/**
+ * 三点展开候选词面板（Screenshot 4）的简彩接管入口。
+ */
+@Composable
+internal fun JiancaiExpandedCandidatesSwitch(
+    session: JiancaiSkinSession,
+    candidateState: State<CandidateState>,
+    onCandidateSelect: (index: Int, isGlobal: Boolean) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    JiancaiPreviewHost(
+        previewController = session.previewController,
+        modifier = modifier,
+    ) {
+        JiancaiExpandedCandidatesPanel(
+            candidateState = candidateState,
+            bridge = session.bridge,
+            isAsciiMode = session.currentUiState.isAsciiMode,
+            onCandidateSelect = onCandidateSelect,
+            onDelete = onDelete,
+            onClose = onClose,
         )
     }
 }

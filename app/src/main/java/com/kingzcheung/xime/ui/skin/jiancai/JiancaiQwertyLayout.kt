@@ -7,19 +7,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
 import com.kingzcheung.xime.viewmodel.ShiftMode
 
+@Immutable
 private data class JiancaiQwertyKeySpec(
     val letter: String,
     val cnUp: String,
@@ -95,12 +101,18 @@ internal fun JiancaiQwertyLayout(
     viewModel: KeyboardViewModel,
     callbacks: KeyboardCallbacks,
     bridge: JiancaiActionBridge,
+    candidateState: State<CandidateState>,
     isAsciiMode: Boolean,
     onKeyPress: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shiftMode by viewModel.shiftMode.collectAsStateWithLifecycle()
     val isShifted = shiftMode.isShifted
+    val isComposingChinese by remember(candidateState, isAsciiMode) {
+        derivedStateOf {
+            !isAsciiMode && candidateState.value.let { it.isComposing || it.inputText.isNotEmpty() }
+        }
+    }
     var lastShiftTapMs by remember { mutableLongStateOf(0L) }
 
     fun dispatchLetter(spec: JiancaiQwertyKeySpec) {
@@ -125,12 +137,13 @@ internal fun JiancaiQwertyLayout(
             ROW1_SPECS.forEach { spec ->
                 val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
                 val downVal = if (isAsciiMode) spec.enDown else spec.cnDown
-                val displayChar = if (isShifted) spec.letter.uppercase() else spec.letter.lowercase()
+                val displayChar = if (isShifted || isComposingChinese) spec.letter.uppercase() else spec.letter.lowercase()
                 JiancaiKeyCap(
                     modifier = Modifier.weight(104f),
                     centerLabel = displayChar,
                     topHint = upVal,
                     bottomHint = downVal,
+                    showPressBubble = true,
                     longPressItems = spec.holdChars,
                     longPressCenterItems = if (isShifted) listOf(spec.letter.uppercase(), spec.letter.lowercase())
                     else listOf(spec.letter.lowercase(), spec.letter.uppercase()),
@@ -150,12 +163,13 @@ internal fun JiancaiQwertyLayout(
             ROW2_SPECS.forEach { spec ->
                 val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
                 val downVal = if (isAsciiMode) spec.enDown else spec.cnDown
-                val displayChar = if (isShifted) spec.letter.uppercase() else spec.letter.lowercase()
+                val displayChar = if (isShifted || isComposingChinese) spec.letter.uppercase() else spec.letter.lowercase()
                 JiancaiKeyCap(
                     modifier = Modifier.weight(109f),
                     centerLabel = displayChar,
                     topHint = upVal,
                     bottomHint = downVal,
+                    showPressBubble = true,
                     longPressItems = spec.holdChars,
                     longPressCenterItems = if (isShifted) listOf(spec.letter.uppercase(), spec.letter.lowercase())
                     else listOf(spec.letter.lowercase(), spec.letter.uppercase()),
@@ -170,49 +184,64 @@ internal fun JiancaiQwertyLayout(
             Spacer(modifier = Modifier.weight(30f))
         }
 
-        // 第 3 行：Shift(139) + Z~M(7×109) + Backspace(138)
+        // 第 3 行：Shift/Esc(139) + Z~M(7×109) + Backspace(138)
         Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            val shiftIcon = when (shiftMode) {
-                ShiftMode.OFF -> "shift_lower"
-                ShiftMode.SINGLE -> "shift_single"
-                ShiftMode.CAPS, ShiftMode.HELD -> "shift_caps"
+            if (isComposingChinese) {
+                JiancaiKeyCap(
+                    modifier = Modifier.weight(139f),
+                    centerLabel = "Esc",
+                    centerTextColor = JiancaiTokens.EscGreen,
+                    centerFontSize = 15.sp,
+                    centerFontWeight = FontWeight.Medium,
+                    isSpecialKey = true,
+                    onTap = { bridge.clearAll() },
+                    onPress = { bridge.pressSound("esc") },
+                    onRelease = { bridge.releaseSound("esc") },
+                )
+            } else {
+                val shiftIcon = when (shiftMode) {
+                    ShiftMode.OFF -> "shift_lower"
+                    ShiftMode.SINGLE -> "shift_single"
+                    ShiftMode.CAPS, ShiftMode.HELD -> "shift_caps"
+                }
+                JiancaiKeyCap(
+                    modifier = Modifier.weight(139f),
+                    centerLabel = "Shift",
+                    centerIconName = shiftIcon,
+                    centerIconHeight = 19.dp,
+                    isSpecialKey = true,
+                    isHighlighted = shiftMode == ShiftMode.CAPS || shiftMode == ShiftMode.HELD,
+                    upText = "↑",
+                    downText = "↓",
+                    onTap = {
+                        val now = android.os.SystemClock.uptimeMillis()
+                        if (now - lastShiftTapMs <= 360L && shiftMode == ShiftMode.SINGLE) {
+                            lastShiftTapMs = 0L
+                            onKeyPress("shift_caps")
+                        } else {
+                            lastShiftTapMs = now
+                            onKeyPress("shift")
+                        }
+                    },
+                    onUp = { bridge.moveCursorUp() },
+                    onDown = { bridge.moveCursorDown() },
+                    onLongPress = { onKeyPress("shift_caps") },
+                    onPress = { bridge.pressSound("shift") },
+                    onRelease = { bridge.releaseSound("shift") },
+                )
             }
-            JiancaiKeyCap(
-                modifier = Modifier.weight(139f),
-                centerLabel = "Shift",
-                centerIconName = shiftIcon,
-                centerIconHeight = 19.dp,
-                isSpecialKey = true,
-                isHighlighted = shiftMode == ShiftMode.CAPS || shiftMode == ShiftMode.HELD,
-                upText = "↑",
-                downText = "↓",
-                onTap = {
-                    val now = android.os.SystemClock.uptimeMillis()
-                    if (now - lastShiftTapMs <= 360L && shiftMode == ShiftMode.SINGLE) {
-                        lastShiftTapMs = 0L
-                        onKeyPress("shift_caps")
-                    } else {
-                        lastShiftTapMs = now
-                        onKeyPress("shift")
-                    }
-                },
-                onUp = { bridge.moveCursorUp() },
-                onDown = { bridge.moveCursorDown() },
-                onLongPress = { onKeyPress("shift_caps") },
-                onPress = { bridge.pressSound("shift") },
-                onRelease = { bridge.releaseSound("shift") },
-            )
 
             ROW3_SPECS.forEach { spec ->
                 val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
                 val downLabel = spec.bottomActionLabel ?: if (isAsciiMode) spec.enDown else spec.cnDown
-                val displayChar = if (isShifted) spec.letter.uppercase() else spec.letter.lowercase()
+                val displayChar = if (isShifted || isComposingChinese) spec.letter.uppercase() else spec.letter.lowercase()
                 JiancaiKeyCap(
                     modifier = Modifier.weight(109f),
                     centerLabel = displayChar,
                     topHint = upVal,
                     bottomHint = downLabel,
                     bottomHintSize = if (spec.bottomActionLabel != null) 9.sp else 10.sp,
+                    showPressBubble = true,
                     longPressItems = spec.holdChars,
                     longPressCenterItems = if (isShifted) listOf(spec.letter.uppercase(), spec.letter.lowercase())
                     else listOf(spec.letter.lowercase(), spec.letter.uppercase()),
@@ -236,25 +265,41 @@ internal fun JiancaiQwertyLayout(
             )
         }
 
-        // 第 4 行（底排）：123(139) | Ch/En(109) | </>(109) | 空格(327) | ，/.(109) | 回车(247)
+        // 第 4 行（底排）：123/'(139) | En/Ch(109) | </>(109) | 空格(327) | ，/.(109) | 回车(247)
         Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            JiancaiKeyCap(
-                modifier = Modifier.weight(139f),
-                centerLabel = "123",
-                centerIconName = "num_123",
-                centerIconHeight = 16.dp,
-                isSpecialKey = true,
-                upText = "段首",
-                onTap = { bridge.openNumber() },
-                onUp = { bridge.paragraphHome() },
-                onPress = { bridge.pressSound("number") },
-                onRelease = { bridge.releaseSound("number") },
-            )
+            if (isComposingChinese) {
+                JiancaiKeyCap(
+                    modifier = Modifier.weight(139f),
+                    centerLabel = "'",
+                    centerTextColor = JiancaiTokens.SplitOrange,
+                    centerFontSize = 22.sp,
+                    centerFontWeight = FontWeight.Bold,
+                    isSpecialKey = true,
+                    upText = "段首",
+                    onTap = { onKeyPress("'") },
+                    onUp = { bridge.paragraphHome() },
+                    onPress = { bridge.pressSound("'") },
+                    onRelease = { bridge.releaseSound("'") },
+                )
+            } else {
+                JiancaiKeyCap(
+                    modifier = Modifier.weight(139f),
+                    centerLabel = "123",
+                    centerIconName = "num_123",
+                    centerIconHeight = 16.dp,
+                    isSpecialKey = true,
+                    upText = "段首",
+                    onTap = { bridge.openNumber() },
+                    onUp = { bridge.paragraphHome() },
+                    onPress = { bridge.pressSound("number") },
+                    onRelease = { bridge.releaseSound("number") },
+                )
+            }
 
             JiancaiKeyCap(
                 modifier = Modifier.weight(109f),
-                centerLabel = if (isAsciiMode) "En" else "Ch",
-                centerIconName = if (isAsciiMode) "lang_en" else "lang_ch",
+                centerLabel = if (isAsciiMode) "Ch" else "En",
+                centerIconName = if (isAsciiMode) "lang_ch" else "lang_en",
                 centerIconHeight = 16.dp,
                 isSpecialKey = true,
                 upText = "段尾",
