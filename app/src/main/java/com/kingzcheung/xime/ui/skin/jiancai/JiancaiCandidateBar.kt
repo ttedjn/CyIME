@@ -2,27 +2,28 @@ package com.kingzcheung.xime.ui.skin.jiancai
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Create
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
@@ -34,10 +35,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.service.shownPreedit
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
@@ -61,22 +66,25 @@ internal fun JiancaiCandidateBar(
     modifier: Modifier = Modifier,
     inOverlay: Boolean = false,
     onOverlayBack: () -> Unit = {},
+    onPreeditClick: (() -> Unit)? = null,
 ) {
     val cs = candidateState.value
     val fontFamily = rememberJiancaiFont()
+    val density = LocalDensity.current
     val hasCandidates = cs.candidates.isNotEmpty() || cs.isComposing || cs.inputText.isNotEmpty()
     val hasAssociations = !hasCandidates && cs.associationCandidates.isNotEmpty()
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .height(44.dp)
             .background(JiancaiTokens.PanelBg),
     ) {
         if (inOverlay) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .fillMaxHeight()
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -110,61 +118,59 @@ internal fun JiancaiCandidateBar(
                 }
             }
         } else if (!hasCandidates && !hasAssociations) {
-            JiancaiIdleToolbar(bridge = bridge, modifier = Modifier.fillMaxWidth().height(44.dp))
+            JiancaiIdleToolbar(bridge = bridge, modifier = Modifier.fillMaxWidth().fillMaxHeight())
         } else {
             val preedit = cs.shownPreedit(uiState.inputProfile).ifEmpty { cs.inputText }
-            if (preedit.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(JiancaiTokens.WindowBg)
-                        .padding(horizontal = 12.dp, vertical = 2.dp),
+            if (preedit.isNotEmpty() && !candidatePageExpanded) {
+                val xPx = with(density) { 8.dp.roundToPx() }
+                val yPx = with(density) { (-34).dp.roundToPx() }
+                Popup(
+                    alignment = Alignment.TopStart,
+                    offset = IntOffset(xPx, yPx),
+                    properties = PopupProperties(focusable = false, clippingEnabled = false),
                 ) {
-                    Text(
-                        text = preedit,
-                        color = JiancaiTokens.TextPrimary,
-                        fontSize = 14.sp,
-                        fontFamily = fontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF1C1C1C))
+                            .border(0.8.dp, Color(0xFF333333), RoundedCornerShape(6.dp))
+                            .clickable {
+                                if (onPreeditClick != null) onPreeditClick() else bridge.openBaiduPanel()
+                            }
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            text = preedit,
+                            color = JiancaiTokens.TextPressed,
+                            fontSize = 15.sp,
+                            fontFamily = fontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 260.dp),
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "编辑拼音",
+                            tint = JiancaiTokens.HintText,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
                 }
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp)
-                    .padding(horizontal = 4.dp),
+                    .fillMaxHeight(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 左侧 Logo/菜单按钮（点按开方案，长按开 CyIME 菜单）
-                val gearBmp = rememberJiancaiIcon("top_gear")
-                Box(
-                    modifier = Modifier
-                        .size(width = 40.dp, height = 38.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .combinedClickable(
-                            onClick = { bridge.openMenu() },
-                            onLongClick = { bridge.openSchemaList() },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (gearBmp != null) {
-                        Image(
-                            bitmap = gearBmp,
-                            contentDescription = "菜单",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-
-                // 候选流
+                // 候选流（左对齐直接展示，不挤占横向空间）
                 val words = if (hasCandidates) cs.candidates else cs.associationCandidates
                 LazyRow(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(start = 12.dp, end = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     itemsIndexed(words) { idx, word ->
@@ -178,14 +184,14 @@ internal fun JiancaiCandidateBar(
                                     bridge.pressSound("cand_$idx")
                                     if (hasCandidates) onCandidateSelect(idx) else onAssociationSelect(idx)
                                 }
-                                .padding(horizontal = 4.dp),
+                                .padding(horizontal = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 text = word,
                                 color = if (isFirst) JiancaiTokens.CandidateFirst else JiancaiTokens.CandidateNormal,
-                                fontSize = 18.sp,
-                                fontWeight = if (isFirst) FontWeight.Medium else FontWeight.Normal,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Normal,
                                 fontFamily = fontFamily,
                                 maxLines = 1,
                             )
@@ -202,32 +208,40 @@ internal fun JiancaiCandidateBar(
                     }
                 }
 
-                // 右侧展开箭头 / 收起键盘按钮
-                val arrowIcon = rememberJiancaiIcon(if (candidatePageExpanded) "arrow_up" else "arrow_down")
-                val powerIcon = rememberJiancaiIcon("top_power")
+                // 右侧彩色三点展开按钮 / 收起键盘（长按隐藏键盘）
+                val arrowUpIcon = rememberJiancaiIcon("arrow_up")
                 Box(
                     modifier = Modifier
-                        .size(width = 42.dp, height = 38.dp)
+                        .size(width = 44.dp, height = 40.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            if (cs.candidates.size > 1 || cs.hasNextPage || candidatePageExpanded) {
-                                onToggleExpand()
-                            } else {
-                                bridge.hideKeyboard()
-                            }
-                        },
+                        .combinedClickable(
+                            onClick = {
+                                if (cs.candidates.size > 1 || cs.hasNextPage || candidatePageExpanded) {
+                                    onToggleExpand()
+                                } else {
+                                    bridge.openMenu()
+                                }
+                            },
+                            onLongClick = { bridge.hideKeyboard() },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val bmp = if (cs.candidates.size > 1 || cs.hasNextPage || candidatePageExpanded) arrowIcon else powerIcon
-                    if (bmp != null) {
+                    if (candidatePageExpanded && arrowUpIcon != null) {
                         Image(
-                            bitmap = bmp,
-                            contentDescription = "展开候选",
+                            bitmap = arrowUpIcon,
+                            contentDescription = "收起候选",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.size(18.dp),
                         )
                     } else {
-                        Text("▾", color = JiancaiTokens.TextPrimary, fontSize = 16.sp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(4.5.dp).clip(CircleShape).background(Color(0xFF4CC3E0)))
+                            Box(Modifier.size(4.5.dp).clip(CircleShape).background(Color(0xFFE5B567)))
+                            Box(Modifier.size(4.5.dp).clip(CircleShape).background(JiancaiTokens.CandidateHighlightPink))
+                        }
                     }
                 }
             }

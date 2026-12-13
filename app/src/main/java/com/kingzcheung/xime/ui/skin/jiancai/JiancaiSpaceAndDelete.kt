@@ -1,8 +1,5 @@
 package com.kingzcheung.xime.ui.skin.jiancai
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -13,13 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,9 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -84,16 +76,6 @@ internal fun JiancaiSpaceKey(
     var cursorMoving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val popScale = remember { Animatable(1f) }
-    LaunchedEffect(pressed) {
-        if (pressed) {
-            popScale.snapTo(1.06f)
-            popScale.animateTo(1f, tween(JiancaiTokens.POP_ANIM_MS, easing = LinearEasing))
-        } else {
-            popScale.snapTo(1f)
-        }
-    }
-
     val currentTap by rememberUpdatedState(onTap)
     val currentSwipeUp by rememberUpdatedState(onSwipeUp)
     val currentCursorMove by rememberUpdatedState(onCursorMove)
@@ -107,12 +89,10 @@ internal fun JiancaiSpaceKey(
 
     val cornerPx = with(density) { cornerRadius.toPx() }
     val shadowOffsetPx = with(density) { 1.5.dp.toPx() }
-    val bgBrush = remember(pressed, isSpecialKey) {
-        when {
-            pressed -> Brush.verticalGradient(listOf(JiancaiTokens.KeyPressedBg, Color(0xFF4B42BD)))
-            isSpecialKey -> Brush.verticalGradient(listOf(JiancaiTokens.KeySpecialTop, JiancaiTokens.KeySpecialBg))
-            else -> Brush.verticalGradient(listOf(JiancaiTokens.KeyNormalTop, JiancaiTokens.KeyNormalBg))
-        }
+    val bgBrush = when {
+        pressed -> JiancaiTokens.PressedKeyBrush
+        isSpecialKey -> JiancaiTokens.SpecialKeyBrush
+        else -> JiancaiTokens.NormalKeyBrush
     }
 
     Box(
@@ -221,11 +201,7 @@ internal fun JiancaiSpaceKey(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 4.dp, vertical = 2.dp)
-                .graphicsLayer {
-                    scaleX = popScale.value
-                    scaleY = popScale.value
-                },
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -298,15 +274,6 @@ internal fun JiancaiDeleteKey(
 
     var pressed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val popScale = remember { Animatable(1f) }
-    LaunchedEffect(pressed) {
-        if (pressed) {
-            popScale.snapTo(1.06f)
-            popScale.animateTo(1f, tween(JiancaiTokens.POP_ANIM_MS, easing = LinearEasing))
-        } else {
-            popScale.snapTo(1f)
-        }
-    }
 
     val currentDelete by rememberUpdatedState(onDelete)
     val currentLeft by rememberUpdatedState(onLeft)
@@ -321,10 +288,7 @@ internal fun JiancaiDeleteKey(
 
     val cornerPx = with(density) { cornerRadius.toPx() }
     val shadowOffsetPx = with(density) { 1.5.dp.toPx() }
-    val bgBrush = remember(pressed) {
-        if (pressed) Brush.verticalGradient(listOf(JiancaiTokens.KeyPressedBg, Color(0xFF4B42BD)))
-        else Brush.verticalGradient(listOf(JiancaiTokens.KeySpecialTop, JiancaiTokens.KeySpecialBg))
-    }
+    val bgBrush = if (pressed) JiancaiTokens.PressedKeyBrush else JiancaiTokens.SpecialKeyBrush
 
     Box(
         modifier = modifier
@@ -409,12 +373,7 @@ internal fun JiancaiDeleteKey(
                 bitmap = iconBitmap,
                 contentDescription = "删除",
                 contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .height(18.dp)
-                    .graphicsLayer {
-                        scaleX = popScale.value
-                        scaleY = popScale.value
-                    },
+                modifier = Modifier.height(18.dp),
             )
         } else {
             Text(

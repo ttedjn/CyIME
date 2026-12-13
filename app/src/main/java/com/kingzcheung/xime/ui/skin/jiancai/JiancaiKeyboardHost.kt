@@ -1,7 +1,9 @@
 package com.kingzcheung.xime.ui.skin.jiancai
 
 import android.content.SharedPreferences
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -11,6 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import com.kingzcheung.xime.keyboard.KeyboardPage
 import com.kingzcheung.xime.keyboard.PanelType
@@ -49,19 +54,29 @@ internal fun rememberJiancaiSkinEnabled(): Boolean {
 
 @Stable
 internal class JiancaiSkinSession(
-    val uiState: KeyboardUiState,
+    initialUiState: KeyboardUiState,
     val viewModel: KeyboardViewModel,
     val callbacks: KeyboardCallbacks,
-    val onKeyPress: (String) -> Unit,
+    initialOnKeyPress: (String) -> Unit,
 ) {
+    var currentUiState: KeyboardUiState = initialUiState
+    var currentOnKeyPress: (String) -> Unit = initialOnKeyPress
     var overlay by mutableStateOf(JiancaiOverlay.NONE)
+    val previewController = JiancaiSharedPreviewController()
+
+    val stableOnKeyPress: (String) -> Unit = { key ->
+        currentOnKeyPress(key)
+    }
 
     val bridge: JiancaiActionBridge = JiancaiActionBridge(
         viewModel = viewModel,
         callbacks = callbacks,
-        uiState = uiState,
-        onKeyPress = onKeyPress,
-        onOpenOverlay = { target -> overlay = target },
+        uiStateProvider = { currentUiState },
+        onKeyPress = stableOnKeyPress,
+        onOpenOverlay = { target ->
+            previewController.clear()
+            overlay = target
+        },
     )
 }
 
@@ -73,16 +88,21 @@ internal fun rememberJiancaiSkinSession(
     callbacks: KeyboardCallbacks,
     onKeyPress: (String) -> Unit,
 ): JiancaiSkinSession {
-    val session = remember(uiState, viewModel, callbacks, onKeyPress) {
+    val session = remember(viewModel, callbacks) {
         JiancaiSkinSession(uiState, viewModel, callbacks, onKeyPress)
     }
+    session.currentUiState = uiState
+    session.currentOnKeyPress = onKeyPress
+
     LaunchedEffect(uiState.inputSessionId, uiState.currentSchemaId, uiState.handwritingExpanded, page) {
         if (page is KeyboardPage.Overlay || uiState.handwritingExpanded) {
             session.overlay = JiancaiOverlay.NONE
         }
+        session.previewController.clear()
     }
     LaunchedEffect(uiState.inputSessionId, uiState.currentSchemaId) {
         session.overlay = JiancaiOverlay.NONE
+        session.previewController.clear()
     }
     return session
 }
@@ -96,9 +116,10 @@ internal fun JiancaiTopBar(
     onCandidateSelect: (Int) -> Unit,
     onAssociationSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onPreeditClick: (() -> Unit)? = null,
 ) {
     JiancaiCandidateBar(
-        uiState = session.uiState,
+        uiState = session.currentUiState,
         candidateState = candidateState,
         bridge = session.bridge,
         candidatePageExpanded = candidatePageExpanded,
@@ -114,7 +135,28 @@ internal fun JiancaiTopBar(
         modifier = modifier,
         inOverlay = page is KeyboardPage.Overlay,
         onOverlayBack = { session.viewModel.backFromOverlay() },
+        onPreeditClick = onPreeditClick,
     )
+}
+
+@Composable
+private fun JiancaiPreviewHost(
+    previewController: JiancaiSharedPreviewController,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    var containerBounds by remember { mutableStateOf(Rect.Zero) }
+    CompositionLocalProvider(LocalJiancaiPreview provides previewController) {
+        Box(
+            modifier = modifier.onGloballyPositioned { containerBounds = it.boundsInRoot() },
+        ) {
+            content()
+            JiancaiSharedPreviewOverlay(
+                controller = previewController,
+                containerBounds = containerBounds,
+            )
+        }
+    }
 }
 
 /**
@@ -130,105 +172,80 @@ internal fun JiancaiMainKeyboardSwitch(
     modifier: Modifier = Modifier,
     onKeyPressOverride: ((String) -> Unit)? = null,
 ): Boolean {
-    val uiState = session.uiState
+    val uiState = session.currentUiState
     if (uiState.handwritingExpanded) return false
-    val dispatchKeyPress = onKeyPressOverride ?: session.onKeyPress
-
-    when (session.overlay) {
-        JiancaiOverlay.BAIDU_PANEL -> {
-            JiancaiBaiduPanel(
-                uiState = uiState,
-                callbacks = session.callbacks,
-                bridge = session.bridge,
-                onClose = { session.overlay = JiancaiOverlay.NONE },
-                onKeyPress = dispatchKeyPress,
-                modifier = modifier,
-            )
-            return true
-        }
-        JiancaiOverlay.SYMBOL_PANEL -> {
-            JiancaiSymbolLayout(
-                bridge = session.bridge,
-                onClose = { session.overlay = JiancaiOverlay.NONE },
-                onKeyPress = dispatchKeyPress,
-                modifier = modifier,
-            )
-            return true
-        }
-        JiancaiOverlay.NONE -> Unit
-    }
+    val dispatchKeyPress = onKeyPressOverride ?: session.stableOnKeyPress
 
     val kind = uiState.inputProfile.layout.kind
-    if (kind == LayoutKind.HANDWRITING ||
-        kind == LayoutKind.KANA_KEYPAD ||
-        kind == LayoutKind.ZHUYIN ||
-        kind == LayoutKind.MERGED
+    if (session.overlay == JiancaiOverlay.NONE && (
+            kind == LayoutKind.HANDWRITING ||
+                kind == LayoutKind.KANA_KEYPAD ||
+                kind == LayoutKind.ZHUYIN ||
+                kind == LayoutKind.MERGED ||
+                (keyboardState is KeyboardLayoutState.T9Pinyin && t9Controller == null)
+            )
     ) {
         return false
     }
 
-    return when (keyboardState) {
-        is KeyboardLayoutState.Number -> {
-            JiancaiNumberLayout(
+    JiancaiPreviewHost(
+        previewController = session.previewController,
+        modifier = modifier,
+    ) {
+        when (session.overlay) {
+            JiancaiOverlay.BAIDU_PANEL -> JiancaiBaiduPanel(
                 uiState = uiState,
                 callbacks = session.callbacks,
                 bridge = session.bridge,
+                onClose = { session.overlay = JiancaiOverlay.NONE },
                 onKeyPress = dispatchKeyPress,
-                modifier = modifier,
             )
-            true
-        }
-        is KeyboardLayoutState.CommonSymbol,
-        is KeyboardLayoutState.Symbol -> {
-            JiancaiSymbolLayout(
+            JiancaiOverlay.SYMBOL_PANEL -> JiancaiSymbolLayout(
                 bridge = session.bridge,
-                onClose = { session.viewModel.returnToTextKeyboard() },
+                onClose = { session.overlay = JiancaiOverlay.NONE },
                 onKeyPress = dispatchKeyPress,
-                modifier = modifier,
             )
-            true
-        }
-        is KeyboardLayoutState.Stroke -> {
-            JiancaiStrokeLayout(
-                uiState = uiState,
-                callbacks = session.callbacks,
-                bridge = session.bridge,
-                onKeyPress = dispatchKeyPress,
-                modifier = modifier,
-            )
-            true
-        }
-        is KeyboardLayoutState.T9Pinyin -> {
-            if (t9Controller == null) {
-                false
-            } else {
-                JiancaiT9Layout(
+            JiancaiOverlay.NONE -> when (keyboardState) {
+                is KeyboardLayoutState.Number -> JiancaiNumberLayout(
                     uiState = uiState,
-                    controller = t9Controller,
+                    callbacks = session.callbacks,
+                    bridge = session.bridge,
+                    onKeyPress = dispatchKeyPress,
+                )
+                is KeyboardLayoutState.CommonSymbol,
+                is KeyboardLayoutState.Symbol -> JiancaiSymbolLayout(
+                    bridge = session.bridge,
+                    onClose = { session.viewModel.returnToTextKeyboard() },
+                    onKeyPress = dispatchKeyPress,
+                )
+                is KeyboardLayoutState.Stroke -> JiancaiStrokeLayout(
+                    uiState = uiState,
+                    callbacks = session.callbacks,
+                    bridge = session.bridge,
+                    onKeyPress = dispatchKeyPress,
+                )
+                is KeyboardLayoutState.T9Pinyin -> JiancaiT9Layout(
+                    uiState = uiState,
+                    controller = t9Controller!!,
                     callbacks = session.callbacks,
                     bridge = session.bridge,
                     candidateState = candidateState,
                     isEnglish = uiState.isAsciiMode,
                     onKeyPress = dispatchKeyPress,
-                    modifier = modifier,
                 )
-                true
+                is KeyboardLayoutState.Chinese,
+                is KeyboardLayoutState.English -> JiancaiQwertyLayout(
+                    uiState = uiState,
+                    viewModel = session.viewModel,
+                    callbacks = session.callbacks,
+                    bridge = session.bridge,
+                    isAsciiMode = keyboardState is KeyboardLayoutState.English || uiState.isAsciiMode,
+                    onKeyPress = dispatchKeyPress,
+                )
             }
         }
-        is KeyboardLayoutState.Chinese,
-        is KeyboardLayoutState.English -> {
-            JiancaiQwertyLayout(
-                uiState = uiState,
-                viewModel = session.viewModel,
-                callbacks = session.callbacks,
-                bridge = session.bridge,
-                isAsciiMode = keyboardState is KeyboardLayoutState.English || uiState.isAsciiMode,
-                onKeyPress = dispatchKeyPress,
-                modifier = modifier,
-            )
-            true
-        }
     }
+    return true
 }
 
 /**
@@ -240,56 +257,44 @@ internal fun JiancaiPanelSwitch(
     panelType: PanelType,
     modifier: Modifier = Modifier,
 ): Boolean {
-    val uiState = session.uiState
+    val uiState = session.currentUiState
     if (!uiState.isAsciiMode && uiState.inputProfile.layout.kind == LayoutKind.KANA_KEYPAD) {
         return false
     }
 
-    when (session.overlay) {
-        JiancaiOverlay.BAIDU_PANEL -> {
-            JiancaiBaiduPanel(
+    JiancaiPreviewHost(
+        previewController = session.previewController,
+        modifier = modifier,
+    ) {
+        when (session.overlay) {
+            JiancaiOverlay.BAIDU_PANEL -> JiancaiBaiduPanel(
                 uiState = uiState,
                 callbacks = session.callbacks,
                 bridge = session.bridge,
                 onClose = { session.overlay = JiancaiOverlay.NONE },
-                onKeyPress = session.onKeyPress,
-                modifier = modifier,
+                onKeyPress = session.stableOnKeyPress,
             )
-            return true
-        }
-        JiancaiOverlay.SYMBOL_PANEL -> {
-            JiancaiSymbolLayout(
+            JiancaiOverlay.SYMBOL_PANEL -> JiancaiSymbolLayout(
                 bridge = session.bridge,
                 onClose = { session.overlay = JiancaiOverlay.NONE },
-                onKeyPress = session.onKeyPress,
-                modifier = modifier,
+                onKeyPress = session.stableOnKeyPress,
             )
-            return true
-        }
-        JiancaiOverlay.NONE -> Unit
-    }
-
-    return when (panelType) {
-        PanelType.NUMBER -> {
-            JiancaiNumberLayout(
-                uiState = uiState,
-                callbacks = session.callbacks,
-                bridge = session.bridge,
-                onKeyPress = session.onKeyPress,
-                modifier = modifier,
-            )
-            true
-        }
-        PanelType.COMMON_SYMBOL -> {
-            JiancaiSymbolLayout(
-                bridge = session.bridge,
-                onClose = { session.viewModel.exitPanel() },
-                onKeyPress = session.onKeyPress,
-                modifier = modifier,
-            )
-            true
+            JiancaiOverlay.NONE -> when (panelType) {
+                PanelType.NUMBER -> JiancaiNumberLayout(
+                    uiState = uiState,
+                    callbacks = session.callbacks,
+                    bridge = session.bridge,
+                    onKeyPress = session.stableOnKeyPress,
+                )
+                PanelType.COMMON_SYMBOL -> JiancaiSymbolLayout(
+                    bridge = session.bridge,
+                    onClose = { session.viewModel.exitPanel() },
+                    onKeyPress = session.stableOnKeyPress,
+                )
+            }
         }
     }
+    return true
 }
 
 /**
@@ -300,12 +305,16 @@ internal fun JiancaiSymbolOverlaySwitch(
     session: JiancaiSkinSession,
     modifier: Modifier = Modifier,
 ) {
-    JiancaiSymbolLayout(
-        bridge = session.bridge,
-        onClose = { session.viewModel.returnToTextKeyboard() },
-        onKeyPress = session.onKeyPress,
+    JiancaiPreviewHost(
+        previewController = session.previewController,
         modifier = modifier,
-    )
+    ) {
+        JiancaiSymbolLayout(
+            bridge = session.bridge,
+            onClose = { session.viewModel.returnToTextKeyboard() },
+            onKeyPress = session.stableOnKeyPress,
+        )
+    }
 }
 
 /**
@@ -316,12 +325,16 @@ internal fun JiancaiEditOverlaySwitch(
     session: JiancaiSkinSession,
     modifier: Modifier = Modifier,
 ) {
-    JiancaiBaiduPanel(
-        uiState = session.uiState,
-        callbacks = session.callbacks,
-        bridge = session.bridge,
-        onClose = { session.viewModel.closeOverlay() },
-        onKeyPress = session.onKeyPress,
+    JiancaiPreviewHost(
+        previewController = session.previewController,
         modifier = modifier,
-    )
+    ) {
+        JiancaiBaiduPanel(
+            uiState = session.currentUiState,
+            callbacks = session.callbacks,
+            bridge = session.bridge,
+            onClose = { session.viewModel.closeOverlay() },
+            onKeyPress = session.stableOnKeyPress,
+        )
+    }
 }

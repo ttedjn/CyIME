@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,6 +101,7 @@ internal fun JiancaiQwertyLayout(
 ) {
     val shiftMode by viewModel.shiftMode.collectAsStateWithLifecycle()
     val isShifted = shiftMode.isShifted
+    var lastShiftTapMs by remember { mutableLongStateOf(0L) }
 
     fun dispatchLetter(spec: JiancaiQwertyKeySpec) {
         onKeyPress(spec.letter)
@@ -121,7 +125,7 @@ internal fun JiancaiQwertyLayout(
             ROW1_SPECS.forEach { spec ->
                 val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
                 val downVal = if (isAsciiMode) spec.enDown else spec.cnDown
-                val displayChar = if (isShifted || !isAsciiMode) spec.letter.uppercase() else spec.letter.lowercase()
+                val displayChar = if (isShifted) spec.letter.uppercase() else spec.letter.lowercase()
                 JiancaiKeyCap(
                     modifier = Modifier.weight(104f),
                     centerLabel = displayChar,
@@ -146,7 +150,7 @@ internal fun JiancaiQwertyLayout(
             ROW2_SPECS.forEach { spec ->
                 val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
                 val downVal = if (isAsciiMode) spec.enDown else spec.cnDown
-                val displayChar = if (isShifted || !isAsciiMode) spec.letter.uppercase() else spec.letter.lowercase()
+                val displayChar = if (isShifted) spec.letter.uppercase() else spec.letter.lowercase()
                 JiancaiKeyCap(
                     modifier = Modifier.weight(109f),
                     centerLabel = displayChar,
@@ -179,12 +183,22 @@ internal fun JiancaiQwertyLayout(
                 centerIconName = shiftIcon,
                 centerIconHeight = 19.dp,
                 isSpecialKey = true,
-                isHighlighted = shiftMode == ShiftMode.CAPS,
+                isHighlighted = shiftMode == ShiftMode.CAPS || shiftMode == ShiftMode.HELD,
                 upText = "↑",
                 downText = "↓",
-                onTap = { onKeyPress("shift") },
+                onTap = {
+                    val now = android.os.SystemClock.uptimeMillis()
+                    if (now - lastShiftTapMs <= 360L && shiftMode == ShiftMode.SINGLE) {
+                        lastShiftTapMs = 0L
+                        onKeyPress("shift_caps")
+                    } else {
+                        lastShiftTapMs = now
+                        onKeyPress("shift")
+                    }
+                },
                 onUp = { bridge.moveCursorUp() },
                 onDown = { bridge.moveCursorDown() },
+                onLongPress = { onKeyPress("shift_caps") },
                 onPress = { bridge.pressSound("shift") },
                 onRelease = { bridge.releaseSound("shift") },
             )
@@ -192,7 +206,7 @@ internal fun JiancaiQwertyLayout(
             ROW3_SPECS.forEach { spec ->
                 val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
                 val downLabel = spec.bottomActionLabel ?: if (isAsciiMode) spec.enDown else spec.cnDown
-                val displayChar = if (isShifted || !isAsciiMode) spec.letter.uppercase() else spec.letter.lowercase()
+                val displayChar = if (isShifted) spec.letter.uppercase() else spec.letter.lowercase()
                 JiancaiKeyCap(
                     modifier = Modifier.weight(109f),
                     centerLabel = displayChar,

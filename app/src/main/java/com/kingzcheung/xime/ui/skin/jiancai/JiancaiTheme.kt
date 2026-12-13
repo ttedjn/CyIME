@@ -3,15 +3,11 @@ package com.kingzcheung.xime.ui.skin.jiancai
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,12 +16,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +38,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
@@ -69,7 +64,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 /**
- * 简彩丨深 Amk v220320a 视觉规范、资源缓存与高速响应按键容器。
+ * 简彩丨深 Amk v220320a 视觉规范、资源缓存与零延迟触控容器。
  */
 internal object JiancaiTokens {
     // 背景与面板颜色（取样自 bj.png / cand.png / default.css）
@@ -85,6 +80,11 @@ internal object JiancaiTokens {
     val KeyPressedBg = Color(0xFF574ED5)
     val KeyShadow = Color(0xAA000000)
 
+    // 预分配静态渐变笔刷，避免按键重组或按压时分配对象
+    val NormalKeyBrush: Brush = Brush.verticalGradient(listOf(KeyNormalTop, KeyNormalBg))
+    val SpecialKeyBrush: Brush = Brush.verticalGradient(listOf(KeySpecialTop, KeySpecialBg))
+    val PressedKeyBrush: Brush = Brush.verticalGradient(listOf(KeyPressedBg, Color(0xFF4B42BD)))
+
     // 文字与候选颜色（取样自 default.css）
     val TextPrimary = Color(0xFFD2D2D2)
     val TextPressed = Color(0xFFFAFAFA)
@@ -95,11 +95,10 @@ internal object JiancaiTokens {
     val CandidateNormal = Color(0xFFD2D2D2)
     val CandidateHighlightPink = Color(0xFFFF718A)
 
-    // 触控与动效参数（对齐百度皮肤手感的短阈值 + 80ms 轻量动效）
+    // 触控参数（短阈值 + 零冗余动画，保证高速连打响应）
     const val SWIPE_VERTICAL_DP = 30f
     const val SWIPE_HORIZONTAL_DP = 28f
     const val LONG_PRESS_MS = 280L
-    const val POP_ANIM_MS = 80
     val KeyCornerRadius = 7.dp
     val KeyPadding = PaddingValues(horizontal = 2.dp, vertical = 2.5.dp)
 }
@@ -135,22 +134,118 @@ internal object JiancaiAssets {
 @Composable
 internal fun rememberJiancaiFont(): FontFamily {
     val context = LocalContext.current
-    return remember(context) { JiancaiAssets.fontFamily(context) }
+    return remember { JiancaiAssets.fontFamily(context) }
 }
 
 @Composable
 internal fun rememberJiancaiIcon(name: String?): ImageBitmap? {
-    if (name == null) return null
+    if (name.isNullOrEmpty()) return null
     val context = LocalContext.current
-    return remember(context, name) { JiancaiAssets.icon(context, name) }
+    return remember(name) { JiancaiAssets.icon(context, name) }
 }
 
 /**
- * 简彩皮肤通用高速响应按键：
- * - 热区（pointerInput）位于视觉 padding 之前，实现零死区无缝衔接；
- * - 复用 CyIME 的 detectExclusiveKeyGestures + KeyPressOrder，支持多指交叠不吞字；
- * - 按下首帧立即变色（#574ED5），前景采用 80ms graphicsLayer 轻量缩放（不触发文本重测）；
- * - 支持上/下/左/右四向滑动、自由拂动（九键）以及长按多选气泡。
+ * 整个键盘共享一个悬浮气泡控制器，避免每个按键各自挂载 Popup 导致输入卡顿。
+ */
+@Stable
+internal class JiancaiSharedPreviewController {
+    var swipeState by mutableStateOf(SwipeState())
+    var keyBounds by mutableStateOf(Rect.Zero)
+
+    fun update(state: SwipeState, bounds: Rect) {
+        if (state.isSwiping || (state.isLongPress && state.longPressItems.isNotEmpty())) {
+            swipeState = state
+            keyBounds = bounds
+        } else if (swipeState.isSwiping || swipeState.isLongPress) {
+            swipeState = SwipeState()
+        }
+    }
+
+    fun clear() {
+        if (swipeState.isSwiping || swipeState.isLongPress) {
+            swipeState = SwipeState()
+        }
+    }
+}
+
+internal val LocalJiancaiPreview = compositionLocalOf<JiancaiSharedPreviewController?> { null }
+
+@Composable
+internal fun JiancaiSharedPreviewOverlay(
+    controller: JiancaiSharedPreviewController,
+    containerBounds: Rect,
+) {
+    val st = controller.swipeState
+    if (!st.isSwiping && !(st.isLongPress && st.longPressItems.isNotEmpty())) return
+    val density = LocalDensity.current
+    val fontFamily = rememberJiancaiFont()
+    val bounds = controller.keyBounds
+    val anchorX = ((bounds.left + bounds.right) * 0.5f - containerBounds.left).roundToInt()
+    val anchorY = (bounds.top - containerBounds.top - with(density) { 52.dp.toPx() }).roundToInt()
+
+    Popup(
+        alignment = Alignment.TopStart,
+        offset = IntOffset(anchorX, anchorY),
+        properties = PopupProperties(focusable = false, clippingEnabled = false),
+    ) {
+        if (st.isLongPress && st.longPressItems.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF242424))
+                    .border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                st.longPressItems.forEachIndexed { index, item ->
+                    val selected = index == st.selectedLongPressIndex
+                    Box(
+                        modifier = Modifier
+                            .widthIn(min = 32.dp)
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (selected) JiancaiTokens.KeyPressedBg else Color.Transparent)
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = item,
+                            color = if (selected) JiancaiTokens.TextPressed else JiancaiTokens.TextPrimary,
+                            fontSize = 18.sp,
+                            fontFamily = fontFamily,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        } else if (st.isSwiping && !st.swipeText.isNullOrEmpty()) {
+            val minW = with(density) { bounds.width.toDp() }.coerceAtLeast(42.dp)
+            Box(
+                modifier = Modifier
+                    .widthIn(min = minW)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(JiancaiTokens.KeyPressedBg)
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = st.swipeText,
+                    color = JiancaiTokens.TextPressed,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = fontFamily,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 简彩标准键帽容器：
+ * - 无 BoxWithConstraints 子组合、无 Animatable 协程，保证高速连续敲击零卡顿；
+ * - 支持上/下/左/右四向短阈值划动与 280ms 长按角标列表。
  */
 @Composable
 internal fun JiancaiKeyCap(
@@ -191,28 +286,15 @@ internal fun JiancaiKeyCap(
     cornerRadius: Dp = JiancaiTokens.KeyCornerRadius,
     visualPadding: PaddingValues = JiancaiTokens.KeyPadding,
     longPressTimeoutMillis: Long? = null,
+    showHints: Boolean = true,
 ) {
-    val context = LocalContext.current
     val view = LocalView.current
+    val sharedPreview = LocalJiancaiPreview.current
     val fontFamily = rememberJiancaiFont()
     val iconBitmap = rememberJiancaiIcon(centerIconName)
 
     var ownPressed by remember { mutableStateOf(false) }
-    var swipeState by remember { mutableStateOf(SwipeState()) }
     var keyBounds by remember { mutableStateOf(Rect.Zero) }
-
-    val popScale = remember { Animatable(1f) }
-    LaunchedEffect(ownPressed) {
-        if (ownPressed) {
-            popScale.snapTo(1.06f)
-            popScale.animateTo(
-                1f,
-                animationSpec = tween(durationMillis = JiancaiTokens.POP_ANIM_MS, easing = LinearEasing),
-            )
-        } else {
-            popScale.snapTo(1f)
-        }
-    }
 
     val keyActions = KeyGestureActions(
         text = centerLabel,
@@ -223,10 +305,11 @@ internal fun JiancaiKeyCap(
         },
         onRelease = {
             ownPressed = false
+            sharedPreview?.clear()
             onRelease?.invoke()
         },
         onPreview = { st ->
-            swipeState = st
+            sharedPreview?.update(st, keyBounds)
             onPreviewBubble?.invoke(st, keyBounds)
         },
         upText = upText,
@@ -261,21 +344,13 @@ internal fun JiancaiKeyCap(
     val shadowOffsetPx = with(density) { 1.5.dp.toPx() }
 
     val active = ownPressed || isHighlighted
-    val bgBrush = remember(active, isSpecialKey) {
-        when {
-            active -> Brush.verticalGradient(
-                listOf(JiancaiTokens.KeyPressedBg, Color(0xFF4B42BD)),
-            )
-            isSpecialKey -> Brush.verticalGradient(
-                listOf(JiancaiTokens.KeySpecialTop, JiancaiTokens.KeySpecialBg),
-            )
-            else -> Brush.verticalGradient(
-                listOf(JiancaiTokens.KeyNormalTop, JiancaiTokens.KeyNormalBg),
-            )
-        }
+    val bgBrush = when {
+        active -> JiancaiTokens.PressedKeyBrush
+        isSpecialKey -> JiancaiTokens.SpecialKeyBrush
+        else -> JiancaiTokens.NormalKeyBrush
     }
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxHeight()
             .onGloballyPositioned { keyBounds = it.boundsInRoot() }
@@ -295,15 +370,10 @@ internal fun JiancaiKeyCap(
             .background(bgBrush),
         contentAlignment = Alignment.Center,
     ) {
-        val showHints = maxHeight >= 34.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 2.dp, vertical = 2.dp)
-                .graphicsLayer {
-                    scaleX = popScale.value
-                    scaleY = popScale.value
-                },
+                .padding(horizontal = 2.dp, vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -360,81 +430,6 @@ internal fun JiancaiKeyCap(
                 )
             } else {
                 Box(Modifier.height(if (showHints) 10.dp else 0.dp))
-            }
-        }
-
-        // 如果外层没有统一绘制悬浮气泡，则在按键上方提供简彩风格本地气泡
-        if (onPreviewBubble == null && (swipeState.isSwiping || (swipeState.isLongPress && swipeState.longPressItems.isNotEmpty()))) {
-            JiancaiLocalKeyPopup(
-                swipeState = swipeState,
-                keyWidthPx = with(density) { maxWidth.toPx() }.roundToInt(),
-                fontFamily = fontFamily,
-            )
-        }
-    }
-}
-
-@Composable
-private fun JiancaiLocalKeyPopup(
-    swipeState: SwipeState,
-    keyWidthPx: Int,
-    fontFamily: FontFamily,
-) {
-    val density = LocalDensity.current
-    val yOffsetPx = with(density) { (-54).dp.roundToPx() }
-    Popup(
-        alignment = Alignment.TopCenter,
-        offset = IntOffset(0, yOffsetPx),
-        properties = PopupProperties(focusable = false, clippingEnabled = false),
-    ) {
-        if (swipeState.isLongPress && swipeState.longPressItems.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF242424))
-                    .border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                swipeState.longPressItems.forEachIndexed { index, item ->
-                    val selected = index == swipeState.selectedLongPressIndex
-                    Box(
-                        modifier = Modifier
-                            .widthIn(min = 32.dp)
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (selected) JiancaiTokens.KeyPressedBg else Color.Transparent)
-                            .padding(horizontal = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = item,
-                            color = if (selected) JiancaiTokens.TextPressed else JiancaiTokens.TextPrimary,
-                            fontSize = 18.sp,
-                            fontFamily = fontFamily,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        } else if (swipeState.isSwiping && !swipeState.swipeText.isNullOrEmpty()) {
-            Box(
-                modifier = Modifier
-                    .widthIn(min = with(density) { keyWidthPx.toDp() }.coerceAtLeast(42.dp))
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(JiancaiTokens.KeyPressedBg)
-                    .padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = swipeState.swipeText,
-                    color = JiancaiTokens.TextPressed,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = fontFamily,
-                    maxLines = 1,
-                )
             }
         }
     }

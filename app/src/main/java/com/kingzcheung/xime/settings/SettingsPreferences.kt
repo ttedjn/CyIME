@@ -1292,7 +1292,7 @@ object SettingsPreferences {
             edit.apply()
             if (oldOn) return true
         }
-        return prefs.getBoolean(KEY_DELETE_SKIPS_ASSOCIATION, false)
+        return prefs.getBoolean(KEY_DELETE_SKIPS_ASSOCIATION, isJiancaiSkinEnabled(context))
     }
 
     fun setDeleteSkipsAssociation(context: Context, enabled: Boolean) {

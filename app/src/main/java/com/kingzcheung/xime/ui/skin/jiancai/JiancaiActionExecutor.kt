@@ -20,7 +20,7 @@ internal enum class JiancaiOverlay {
 internal class JiancaiActionBridge(
     private val viewModel: KeyboardViewModel,
     private val callbacks: KeyboardCallbacks,
-    private val uiState: KeyboardUiState,
+    private val uiStateProvider: () -> KeyboardUiState,
     private val onKeyPress: (String) -> Unit,
     private val onOpenOverlay: (JiancaiOverlay) -> Unit,
 ) {
@@ -125,7 +125,7 @@ internal class JiancaiActionBridge(
     fun toggleChineseEnglish() {
         onOpenOverlay(JiancaiOverlay.NONE)
         viewModel.resetShift()
-        callbacks.onKeyPress("ime_switch", uiState.isAsciiMode)
+        callbacks.onKeyPress("ime_switch", uiStateProvider().isAsciiMode)
     }
 
     /** F25: 弹出系统输入法选择器 */

@@ -683,10 +683,10 @@ fun KeyboardView(
         // the results squeezed the keys.
         contentHeightDp = state.keyboardHeightDp + clipboardSearchExtraHeight(
             state.isFloatingMode && state.clipboardSearchVisible, state.clipboardSearchResultsHeight,
-            state.clipboardSearchInline) + state.preeditStripDp,
+            state.clipboardSearchInline) + (if (jiancaiSkinEnabled) 0 else state.preeditStripDp),
         temporaryExtraHeightDp = clipboardSearchExtraHeight(
             state.isFloatingMode && state.clipboardSearchVisible, state.clipboardSearchResultsHeight,
-            state.clipboardSearchInline) + state.preeditStripDp,
+            state.clipboardSearchInline) + (if (jiancaiSkinEnabled) 0 else state.preeditStripDp),
         bottomContentPaddingDp = renderedBottomPaddingDp,
         bottomKeyClearance = floatingBottomClearance,
         fixedWidthDp = state.fixedWidthDp,
@@ -1979,6 +1979,9 @@ fun KeyboardView(
                     onAssociationSelect = { index ->
                         callbacks.onAssociationSelect?.invoke(index)
                     },
+                    onPreeditClick = if (!state.isAsciiMode && !isHandwritingPage &&
+                        com.kingzcheung.xime.rime.PinyinEditBuffer.supports(state.currentSchemaId) &&
+                        callbacks.onOpenPreeditEditor != null) ({ openPreeditEditor() }) else null,
                     modifier = Modifier.fillMaxWidth().drawWithContent {
                         drawContent()
                         InputLatencyTrace.finish(candidateState.value.traceEventId, "draw-submitted")
@@ -3172,7 +3175,7 @@ fun KeyboardView(
                     Modifier.align(Alignment.BottomCenter).absoluteOffset(x = slot.offsetXDp.dp).width(slot.widthDp.dp)
                         .height((slot.heightDp - candidateBarHeightDp(candidateBarScaleState.floatValue * candidateZoom)).coerceAtLeast(0f).dp)
                 } ?: Modifier.fillMaxSize().padding(bottom = state.bottomRowDp.dp).belowCandidateBar(aboveCandidateBarPx,
-                    (candidateBarHeightDp(candidateBarScaleState.floatValue * candidateZoom) + state.preeditStripDp).dp))
+                    (candidateBarHeightDp(candidateBarScaleState.floatValue * candidateZoom) + (if (jiancaiSkinEnabled) 0 else state.preeditStripDp)).dp))
                     .testTag("keyboard-overlay"),
                 visibility = overlayVisibility,
                 revealState = overlayReveal,
