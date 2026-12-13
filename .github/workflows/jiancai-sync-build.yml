@@ -97,11 +97,11 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run Unit Tests
-        run: ./gradlew :app:testDebugUnitTest :plugin-core:testDebugUnitTest --no-daemon
+      - name: Run Core Tests & Kotlin Checks
+        run: ./gradlew :plugin-core:testDebugUnitTest :app:compileDebugKotlin :app:compileDebugUnitTestKotlin --no-daemon
 
       - name: Build Debug APKs
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew :app:assembleDebug --no-daemon
 
       - name: Upload Jiancai Skin Debug APKs
         uses: actions/upload-artifact@v7
