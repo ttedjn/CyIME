@@ -15,6 +15,12 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean("sms_code_sync_enabled", enabled).apply()
     }
     private const val PREFS_NAME = "kime_settings"
+    const val KEY_JIANCAI_SKIN = "jiancai_skin_enabled"
+    fun isJiancaiSkinEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_JIANCAI_SKIN, true)
+    fun setJiancaiSkinEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_JIANCAI_SKIN, enabled).apply()
+    }
     const val KEY_ROUNDED_KEYBOARD_BOTTOM = "rounded_keyboard_bottom"
     fun roundedKeyboardBottom(context: Context): Boolean =
         getPrefs(context).getBoolean(KEY_ROUNDED_KEYBOARD_BOTTOM, false)

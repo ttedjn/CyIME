@@ -109,6 +109,25 @@ private fun ThemeSettingsPage(
             contentPadding = keyboardPreviewContentPadding()
         ) {
             item {
+                var jiancaiEnabled by remember {
+                    mutableStateOf(SettingsPreferences.isJiancaiSkinEnabled(context))
+                }
+                SettingsSection(title = "皮肤移植") {
+                    SettingsToggleItem(
+                        icon = Icons.TwoTone.AutoAwesome,
+                        title = "简彩丨深 Amk 皮肤",
+                        subtitle = "完整还原百度输入法「简彩丨深 Amk」全套键盘比例、配色、图标与四向滑动手势（长按顶栏设置按钮仍可打开 CyIME 工具菜单）",
+                        checked = jiancaiEnabled,
+                        onCheckedChange = { checked ->
+                            jiancaiEnabled = checked
+                            SettingsPreferences.setJiancaiSkinEnabled(context, checked)
+                            onThemeChanged()
+                        },
+                    )
+                }
+            }
+
+            item {
                 Text(
                     text = "显示模式",
                     style = MaterialTheme.typography.labelLarge,

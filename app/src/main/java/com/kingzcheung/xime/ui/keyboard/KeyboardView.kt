@@ -365,11 +365,19 @@ fun KeyboardView(
 
     val kbShadow = KeysConfigHelper.getKeyboardShadow()
     val kbKey = KeysConfigHelper.getKeyboardKeyConfig()
+    val jiancaiSkinEnabled = com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiSkinEnabled()
+    val jiancaiSession = com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiSkinSession(
+        uiState = state,
+        page = page,
+        viewModel = viewModel,
+        callbacks = callbacks,
+        onKeyPress = { key -> callbacks.onKeyPress(key, false) },
+    )
     val palette = com.kingzcheung.xime.ui.theme.resolveKeyboardPalette(state.themeId, state.isDarkTheme)
-    val keyboardBgColor = palette.background
-    val keyBgColor = palette.key
-    val keyTextColor = palette.text
-    val accentColor = palette.accent
+    val keyboardBgColor = if (jiancaiSkinEnabled) com.kingzcheung.xime.ui.skin.jiancai.JiancaiTokens.WindowBg else palette.background
+    val keyBgColor = if (jiancaiSkinEnabled) com.kingzcheung.xime.ui.skin.jiancai.JiancaiTokens.KeyNormalBg else palette.key
+    val keyTextColor = if (jiancaiSkinEnabled) com.kingzcheung.xime.ui.skin.jiancai.JiancaiTokens.TextPrimary else palette.text
+    val accentColor = if (jiancaiSkinEnabled) com.kingzcheung.xime.ui.skin.jiancai.JiancaiTokens.AccentPurple else palette.accent
     val themeScheme = KeyboardThemes.getRenderingScheme(state.themeId)
     val themeSpecialKeyColor = KeyboardThemes.getSpecialKeyColor(state.themeId, state.isDarkTheme)
     // 悬浮拖动条颜色：键盘背景（渐变取各色平均，纯色取本色）与按键文字色各半，始终不透明。
@@ -383,11 +391,11 @@ fun KeyboardView(
         } else keyboardBgColor.copy(alpha = 1f)
         lerp(base, keyTextColor.copy(alpha = 1f), 0.5f)
     }
-    val specialKeyBgColor = palette.function
-    val specialKeyTextColor = palette.functionText
-    val candidateTextColor = palette.candidateText
-    val candidateSelectedTextColor = palette.selectedText
-    val dividerColor = if (state.isDarkTheme) androidx.compose.ui.graphics.Color(0xFF3C4043) else androidx.compose.ui.graphics.Color(0xFFDADCE0)
+    val specialKeyBgColor = if (jiancaiSkinEnabled) com.kingzcheung.xime.ui.skin.jiancai.JiancaiTokens.KeySpecialBg else palette.function
+    val specialKeyTextColor = if (jiancaiSkinEnabled) com.kingzcheung.xime.ui.skin.jiancai.JiancaiTokens.TextPrimary else palette.functionText
+    val candidateTextColor = if (jiancaiSkinEnabled) com.kingzcheung.xime.ui.skin.jiancai.JiancaiTokens.CandidateNormal else palette.candidateText
+    val candidateSelectedTextColor = if (jiancaiSkinEnabled) com.kingzcheung.xime.ui.skin.jiancai.JiancaiTokens.CandidateFirst else palette.selectedText
+    val dividerColor = if (jiancaiSkinEnabled) com.kingzcheung.xime.ui.skin.jiancai.JiancaiTokens.PanelBg else if (state.isDarkTheme) androidx.compose.ui.graphics.Color(0xFF3C4043) else androidx.compose.ui.graphics.Color(0xFFDADCE0)
 
     val clipboardTab = (page as? KeyboardPage.Overlay)?.let {
         (it.route as? OverlayRoute.Clipboard)?.tab
@@ -462,7 +470,9 @@ fun KeyboardView(
     val motionIsolation = if (backgroundMotion != null) Modifier.graphicsLayer() else Modifier
     val contentModifier = if (state.handwritingExpanded) previewModifier else motionIsolation.then(previewModifier)
     // 背景单独一段：悬浮时在卡片里往下画到拖动条底（bleedBottomOut/In），整张卡片一张图。
-    val contentPaint = if (state.handwritingExpanded) null else Modifier
+    val contentPaint = if (state.handwritingExpanded) null else if (jiancaiSkinEnabled) {
+        Modifier.background(keyboardBgColor).splitGapCutout(splitKeyboardGap)
+    } else Modifier
         .keyboardBackground(themeScheme.keyboardBackground, state.isDarkTheme, keyboardBgColor,
             imageSlot = backgroundImageSlot)
         .splitGapCutout(splitKeyboardGap)
@@ -719,7 +729,8 @@ fun KeyboardView(
             !(inputPreferences.splitKeyboardEnabled && splitsFullWidth(state.currentSchemaId, state.isAsciiMode, state.isFloatingMode)),
         sidesFilled = inputPreferences.fillBlankAreas && !state.handwritingExpanded,
         unifiedSideBackdrop = if (!state.handwritingExpanded && backgroundMotion == null) {
-            Modifier.keyboardBackground(themeScheme.keyboardBackground, state.isDarkTheme, keyboardBgColor,
+            if (jiancaiSkinEnabled) Modifier.background(keyboardBgColor)
+            else Modifier.keyboardBackground(themeScheme.keyboardBackground, state.isDarkTheme, keyboardBgColor,
                 imageSlot = backgroundImageSlot)
         } else null,
         // 分体两半按屏幕对称：挖孔或横屏导航栏只在一边时，另一边也往里让同样多。
@@ -1945,6 +1956,35 @@ fun KeyboardView(
                 shapeAuxActive = shapeAuxActive,
             )
             ScaledCandidateBar(candidateBarScaleState.floatValue) {
+            if (jiancaiSkinEnabled &&
+                arrangePreview == null &&
+                !isHandwritingPage &&
+                !showHandwritingCandidates &&
+                !state.voiceSticky &&
+                sentenceEdit == null &&
+                !inlineEditor.active &&
+                candidateBarState !is CandidateBarState.ClipboardDisplay &&
+                (barPage is KeyboardPage.Overlay || inlineSuggestions.isEmpty())
+            ) {
+                com.kingzcheung.xime.ui.skin.jiancai.JiancaiTopBar(
+                    session = jiancaiSession,
+                    page = barPage,
+                    candidateState = candidateState,
+                    candidatePageExpanded = candidatePageExpanded,
+                    onCandidateSelect = { index ->
+                        val resolved = if (callbacks.isCandidateSnapshotCurrent(cs)) index
+                            else callbacks.candidateMenu.updatedTapIndex(cs, index, false) ?: index
+                        callbacks.onCandidateSelect(resolved)
+                    },
+                    onAssociationSelect = { index ->
+                        callbacks.onAssociationSelect?.invoke(index)
+                    },
+                    modifier = Modifier.fillMaxWidth().drawWithContent {
+                        drawContent()
+                        InputLatencyTrace.finish(candidateState.value.traceEventId, "draw-submitted")
+                    },
+                )
+            } else {
             CandidateBar(
                 // 写字时手指、手掌、字顶上的点碰到候选栏不算选字（群友 12-07「非常容易误触选字」，见 HandwritingTouchGuard）；
                 // 候选栏上移除旧的笔画绘制手势，笔画辅助统一由键区滑动接管，避免拦截候选栏横向滚动（12-08）。
@@ -2228,6 +2268,7 @@ fun KeyboardView(
                     openPreeditEditor()
                 }) else null,
             )
+            }
             }
             }
             }
@@ -2788,7 +2829,16 @@ fun KeyboardView(
                                     onInk = ::updateCandidateStrokeInk,
                                 )
                             ) {
-                            KeyboardLayoutScreen(
+                            val jiancaiHandledMain = jiancaiSkinEnabled && !previewLetterLayout &&
+                                com.kingzcheung.xime.ui.skin.jiancai.JiancaiMainKeyboardSwitch(
+                                    session = jiancaiSession,
+                                    keyboardState = keyboardState,
+                                    candidateState = candidateState,
+                                    t9Controller = t9Controller,
+                                    modifier = Modifier.fillMaxSize().then(cursorMod),
+                                    onKeyPressOverride = currentOnKeyPress,
+                                )
+                            if (!jiancaiHandledMain) KeyboardLayoutScreen(
                                 keyboardState = keyboardState,
                                 uiState = stableUnderlayState,
                                 candidateState = candidateState,
@@ -2930,7 +2980,13 @@ fun KeyboardView(
                 val panelCursorMod = keyboardSwipeCursor(callbacks.onCursorMove, inputPreferences, panelSuppressCursorMove)
                 CompositionLocalProvider(LocalSuppressCursorMove provides panelSuppressCursorMove,
                     LocalKeyReleaseFeedback provides callbacks.onKeyRelease) {
-                when (panelType) {
+                val jiancaiHandledPanel = jiancaiSkinEnabled &&
+                    com.kingzcheung.xime.ui.skin.jiancai.JiancaiPanelSwitch(
+                        session = jiancaiSession,
+                        panelType = panelType,
+                        modifier = Modifier.weight(1f).fillMaxWidth().then(panelCursorMod),
+                    )
+                if (!jiancaiHandledPanel) when (panelType) {
                     PanelType.NUMBER -> NumberKeyboardLayout(
                         onKeyPress = { key ->
                             when (key) {
@@ -3237,6 +3293,12 @@ fun KeyboardView(
                             else Modifier.onGloballyPositioned { arrangePreview.positioned(it, false, onPreviewArrangePositioned) })
                     )
                     is OverlayRoute.Edit -> {
+                        if (jiancaiSkinEnabled) {
+                            com.kingzcheung.xime.ui.skin.jiancai.JiancaiEditOverlaySwitch(
+                                session = jiancaiSession,
+                                modifier = panelMaterial.fillMaxWidth().fillMaxHeight().padding(bottom = renderedBottomPaddingDp.dp),
+                            )
+                        } else {
                         val editAction: (String) -> Unit = { action ->
                             if (action != "select_reset") callbacks.onKeyPressDown?.invoke(action)
                             when (action) {
@@ -3261,6 +3323,7 @@ fun KeyboardView(
                             modifier = panelMaterial.fillMaxWidth().fillMaxHeight(),
                             enterKeyText = state.enterKeyText,
                         )
+                        }
                     }
                     is OverlayRoute.Emoji -> EmojiKeyboardLayout(
                         onOpenSearch = callbacks.onEmojiSearchOpen?.let { open -> { toolbarFeedback(); open() } },
@@ -3294,7 +3357,12 @@ fun KeyboardView(
                     )
                     // 底栏「中文」「123」是 KeyButton，松手震动靠 LocalKeyReleaseFeedback（11-23 平板实测只震一下）；
                     // 符号格是点按（松手才出字、才震），不走这里，不会震两次。
-                    is OverlayRoute.Symbol -> CompositionLocalProvider(LocalKeyReleaseFeedback provides callbacks.onKeyRelease) { SymbolKeyboardLayout(
+                    is OverlayRoute.Symbol -> if (jiancaiSkinEnabled) {
+                        com.kingzcheung.xime.ui.skin.jiancai.JiancaiSymbolOverlaySwitch(
+                            session = jiancaiSession,
+                            modifier = panelMaterial.fillMaxWidth().fillMaxHeight().padding(bottom = renderedBottomPaddingDp.dp),
+                        )
+                    } else CompositionLocalProvider(LocalKeyReleaseFeedback provides callbacks.onKeyRelease) { SymbolKeyboardLayout(
                         onKeyPressDown = callbacks.onKeyPressDown,
                         onKeyRelease = callbacks.onKeyRelease,
                         isFloatingMode = state.isFloatingMode,

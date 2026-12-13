@@ -1,0 +1,380 @@
+package com.kingzcheung.xime.ui.skin.jiancai
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kingzcheung.xime.rime.T9InputController
+import com.kingzcheung.xime.service.CandidateState
+import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
+import com.kingzcheung.xime.ui.keyboard.t9Delete
+import com.kingzcheung.xime.viewmodel.KeyboardUiState
+
+private data class JiancaiT9DigitSpec(
+    val digit: String,
+    val centerDisplay: String,
+    val leftLetter: String?,
+    val centerLetter: String?,
+    val rightLetter: String?,
+    val downLetter: String?,
+    val downActionId: String? = null,
+    val downSymbol: String? = null,
+    val flickItems: List<String>,
+)
+
+private val T9_GRID_SPECS = listOf(
+    listOf(
+        JiancaiT9DigitSpec("1", "分词", null, null, null, null, downSymbol = "（）", flickItems = listOf("1", "'")),
+        JiancaiT9DigitSpec("2", "ABC", "a", "b", "c", null, downActionId = "clipboard", flickItems = listOf("a", "b", "c", "2")),
+        JiancaiT9DigitSpec("3", "DEF", "d", "e", "f", null, downSymbol = "“”", flickItems = listOf("d", "e", "f", "3")),
+    ),
+    listOf(
+        JiancaiT9DigitSpec("4", "GHI", "g", "h", "i", null, downActionId = "select_all", flickItems = listOf("g", "h", "i", "4")),
+        JiancaiT9DigitSpec("5", "JKL", "j", "k", "l", null, downActionId = "cut", flickItems = listOf("j", "k", "l", "5")),
+        JiancaiT9DigitSpec("6", "MNO", "m", "n", "o", null, downActionId = "copy", flickItems = listOf("m", "n", "o", "6")),
+    ),
+    listOf(
+        JiancaiT9DigitSpec("7", "PQRS", "p", "q", "r", "s", flickItems = listOf("p", "q", "r", "s", "7")),
+        JiancaiT9DigitSpec("8", "TUV", "t", "u", "v", null, downActionId = "paste", flickItems = listOf("t", "u", "v", "8")),
+        JiancaiT9DigitSpec("9", "WXYZ", "w", "x", "y", "z", flickItems = listOf("w", "x", "y", "z", "9")),
+    ),
+)
+
+private val T9_SIDE_SYMBOLS = listOf("？", "！", "、", "@", "#", "：", "；", "…")
+
+/**
+ * 简彩 9 键布局（严格对照 port/def_9.ini & port/en_9.ini，像素比例 891 : 153）：
+ * - 左侧主区（891）：
+ *   - 上 3 行：左列标点/音节栏(153) + 中间 3×3 九宫格(738，含自由拂动与编辑下滑)
+ *   - 第 4 行：
+ *     中文模式：123(153) | Ch(140) | ！(93) | 空格(272) | ？(93) | </>(140)
+ *     英文模式：123(153) | En(160) | 空格(418) | </>(160)
+ * - 右侧功能列（153）：
+ *   - 退格(1行) | 清空/重输(1行) | 竖排大回车(2行)
+ */
+@Composable
+internal fun JiancaiT9Layout(
+    uiState: KeyboardUiState,
+    controller: T9InputController,
+    callbacks: KeyboardCallbacks,
+    bridge: JiancaiActionBridge,
+    candidateState: State<CandidateState>,
+    isEnglish: Boolean,
+    onKeyPress: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fontFamily = rememberJiancaiFont()
+    val options = controller.firstOptions
+    val selectedOption = controller.selectedOption
+    val isComposingDigits = options.isNotEmpty() || controller.inputBuffer.isNotEmpty()
+    val typing = candidateState.value.let { it.isComposing || it.inputText.isNotEmpty() || it.preeditText.isNotEmpty() }
+
+    fun flickLetter(letter: String) {
+        if (isEnglish) {
+            onKeyPress(letter)
+        } else if (callbacks.onPreeditKeyInput?.invoke(letter) != true && !controller.onLetterFlicked(letter)) {
+            onKeyPress(letter)
+        }
+    }
+
+    fun tapDigit(digit: String) {
+        if (isEnglish) {
+            onKeyPress(digit)
+        } else if (digit == "1") {
+            if (callbacks.onPreeditKeyInput?.invoke("1") != true) {
+                controller.onDigitPressed("1", callbacks.onT9CommitIdleOne)
+            }
+        } else {
+            if (callbacks.onPreeditKeyInput?.invoke(digit) != true) {
+                controller.onDigitPressed(digit)
+            }
+        }
+    }
+
+    fun dispatchDown(spec: JiancaiT9DigitSpec) {
+        when {
+            spec.downLetter != null -> flickLetter(spec.downLetter)
+            spec.downActionId == "clipboard" -> bridge.openClipboard()
+            spec.downActionId != null -> bridge.editing(spec.downActionId)
+            spec.downSymbol != null -> bridge.commitText(spec.downSymbol)
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+    ) {
+        // ── 左+中主区域（891） ──
+        Column(modifier = Modifier.weight(891f).fillMaxHeight()) {
+            // 上 3 行：左列 + 九宫格
+            Row(modifier = Modifier.fillMaxWidth().weight(3f)) {
+                // 左列（153）
+                Box(
+                    modifier = Modifier
+                        .weight(153f)
+                        .fillMaxHeight()
+                        .padding(JiancaiTokens.KeyPadding)
+                        .clip(RoundedCornerShape(JiancaiTokens.KeyCornerRadius))
+                        .background(JiancaiTokens.KeySpecialBg),
+                ) {
+                    if (isComposingDigits && options.isNotEmpty()) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(vertical = 3.dp),
+                        ) {
+                            items(options) { opt ->
+                                val isSelected = selectedOption?.pinyin == opt.pinyin && selectedOption.digitLength == opt.digitLength
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(34.dp)
+                                        .clickable {
+                                            bridge.pressSound("t9_opt")
+                                            controller.onChoiceSelected(opt)
+                                        }
+                                        .background(if (isSelected) JiancaiTokens.KeyPressedBg.copy(alpha = 0.25f) else Color.Transparent),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = opt.label,
+                                        color = if (isSelected) JiancaiTokens.CandidateHighlightPink else JiancaiTokens.TextPrimary,
+                                        fontSize = 15.sp,
+                                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                        fontFamily = fontFamily,
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(vertical = 3.dp),
+                        ) {
+                            items(T9_SIDE_SYMBOLS) { sym ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(36.dp)
+                                        .clickable {
+                                            bridge.pressSound(sym)
+                                            bridge.commitText(sym)
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = sym,
+                                        color = JiancaiTokens.TextPrimary,
+                                        fontSize = 16.sp,
+                                        fontFamily = fontFamily,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 中间 3×3 九宫格（738 = 3×246）
+                Column(modifier = Modifier.weight(738f).fillMaxHeight()) {
+                    T9_GRID_SPECS.forEach { rowSpecs ->
+                        Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                            rowSpecs.forEach { spec ->
+                                val downLabel = spec.downLetter?.uppercase() ?: when (spec.downActionId) {
+                                    "clipboard" -> "历史"
+                                    "select_all" -> "全选"
+                                    "cut" -> "剪切"
+                                    "copy" -> "复制"
+                                    "paste" -> "粘贴"
+                                    else -> spec.downSymbol
+                                }
+                                JiancaiKeyCap(
+                                    modifier = Modifier.weight(1f),
+                                    centerLabel = spec.centerDisplay,
+                                    centerFontSize = if (spec.digit == "1") 16.sp else 18.sp,
+                                    topHint = spec.digit,
+                                    bottomHint = if (spec.downActionId != null) downLabel else null,
+                                    freeDirection = true,
+                                    upText = spec.digit,
+                                    downText = downLabel,
+                                    leftText = spec.leftLetter?.uppercase(),
+                                    rightText = spec.rightLetter?.uppercase(),
+                                    longPressItems = spec.flickItems,
+                                    onTap = { tapDigit(spec.digit) },
+                                    onUp = { bridge.commitText(spec.digit) },
+                                    onDown = if (downLabel != null) ({ dispatchDown(spec) }) else null,
+                                    onLeft = spec.leftLetter?.let { l -> { flickLetter(l) } },
+                                    onRight = spec.rightLetter?.let { r -> { flickLetter(r) } },
+                                    onLongPressSelect = { chosen ->
+                                        if (chosen in "0".."9") bridge.commitText(chosen)
+                                        else flickLetter(chosen.lowercase())
+                                    },
+                                    onPress = { bridge.pressSound(spec.digit) },
+                                    onRelease = { bridge.releaseSound(spec.digit) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 底排（891）
+            Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                JiancaiKeyCap(
+                    modifier = Modifier.weight(153f),
+                    centerLabel = "123",
+                    centerIconName = "num_123",
+                    centerIconHeight = 16.dp,
+                    isSpecialKey = true,
+                    upText = "段首",
+                    onTap = { bridge.openNumber() },
+                    onUp = { bridge.paragraphHome() },
+                    onPress = { bridge.pressSound("number") },
+                    onRelease = { bridge.releaseSound("number") },
+                )
+
+                JiancaiKeyCap(
+                    modifier = Modifier.weight(if (isEnglish) 160f else 140f),
+                    centerLabel = if (isEnglish) "En" else "Ch",
+                    centerIconName = if (isEnglish) "lang_en" else "lang_ch",
+                    centerIconHeight = 16.dp,
+                    isSpecialKey = true,
+                    upText = "段尾",
+                    onTap = { bridge.toggleChineseEnglish() },
+                    onUp = { bridge.paragraphEnd() },
+                    onLongPress = { bridge.openSchemaList() },
+                    onPress = { bridge.pressSound("ime_switch") },
+                    onRelease = { bridge.releaseSound("ime_switch") },
+                )
+
+                if (!isEnglish) {
+                    JiancaiKeyCap(
+                        modifier = Modifier.weight(93f),
+                        centerLabel = "！",
+                        centerIconName = "punct_bang",
+                        centerIconHeight = 16.dp,
+                        isSpecialKey = false,
+                        upText = ",",
+                        onTap = { bridge.commitText("！") },
+                        onUp = { bridge.commitText(",") },
+                        onPress = { bridge.pressSound("!") },
+                        onRelease = { bridge.releaseSound("!") },
+                    )
+                }
+
+                JiancaiSpaceKey(
+                    modifier = Modifier.weight(if (isEnglish) 418f else 272f),
+                    isEnglish = isEnglish,
+                    topHint = "0",
+                    onTap = { onKeyPress("space") },
+                    onSwipeUp = if (!typing) ({ bridge.commitText("0") }) else null,
+                    onCursorMove = callbacks.onCursorMove,
+                    onLongPressVoice = if (uiState.isSttEnabled) ({ bridge.toggleVoice() }) else null,
+                    onPress = { bridge.pressSound("space") },
+                    onRelease = { bridge.releaseSound("space") },
+                )
+
+                if (!isEnglish) {
+                    JiancaiKeyCap(
+                        modifier = Modifier.weight(93f),
+                        centerLabel = "？",
+                        centerIconName = "punct_qmark",
+                        centerIconHeight = 16.dp,
+                        isSpecialKey = false,
+                        upText = ".",
+                        onTap = { bridge.commitText("？") },
+                        onUp = { bridge.commitText(".") },
+                        onPress = { bridge.pressSound("?") },
+                        onRelease = { bridge.releaseSound("?") },
+                    )
+                }
+
+                JiancaiKeyCap(
+                    modifier = Modifier.weight(if (isEnglish) 160f else 140f),
+                    centerLabel = "</>",
+                    centerIconName = "sym_code",
+                    centerIconHeight = 16.dp,
+                    isSpecialKey = true,
+                    upText = "表情",
+                    leftText = "面板",
+                    onTap = { bridge.openSymbol() },
+                    onUp = { bridge.openEmoji() },
+                    onLeft = { bridge.openBaiduPanel() },
+                    onPress = { bridge.pressSound("symbol") },
+                    onRelease = { bridge.releaseSound("symbol") },
+                )
+            }
+        }
+
+        // ── 右侧功能列（153）：退格(1) + 清空(1) + 竖排大回车(2) ──
+        Column(modifier = Modifier.weight(153f).fillMaxHeight()) {
+            JiancaiDeleteKey(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                onDelete = {
+                    if (isEnglish) onKeyPress("delete")
+                    else t9Delete(controller, callbacks, onKeyPress)
+                },
+                onLeft = { bridge.commitText("（）") },
+                onUp = { bridge.selectAll() },
+                onDown = { bridge.copy() },
+                onPress = { bridge.pressSound("delete") },
+                onRelease = { bridge.releaseSound("delete") },
+            )
+
+            JiancaiKeyCap(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                centerLabel = "重输",
+                centerIconName = "clear_x",
+                centerIconHeight = 16.dp,
+                isSpecialKey = true,
+                upText = "剪切",
+                downText = "粘贴",
+                leftText = "“”",
+                onTap = { bridge.clearAll() },
+                onUp = { bridge.cut() },
+                onDown = { bridge.paste() },
+                onLeft = { bridge.commitText("“”") },
+                onPress = { bridge.pressSound("clear") },
+                onRelease = { bridge.releaseSound("clear") },
+            )
+
+            JiancaiKeyCap(
+                modifier = Modifier.fillMaxWidth().weight(2f),
+                centerLabel = uiState.enterKeyText,
+                centerIconName = "enter_send",
+                centerIconHeight = 28.dp,
+                isSpecialKey = true,
+                upText = "历史",
+                leftText = "换行",
+                onTap = { onKeyPress("enter") },
+                onUp = { bridge.openClipboard() },
+                onLeft = { bridge.newline() },
+                onPress = { bridge.pressSound("enter") },
+                onRelease = { bridge.releaseSound("enter") },
+            )
+        }
+    }
+}
