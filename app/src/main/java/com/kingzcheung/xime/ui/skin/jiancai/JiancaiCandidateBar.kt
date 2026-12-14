@@ -44,9 +44,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
-import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -97,7 +102,7 @@ internal fun JiancaiPreeditPopup(
         val cornerPx = 6f * dp
         val padH = (10f * dp).toInt()
         val gapPx = (5f * dp).toInt()
-        val maxTextPx = (240f * dp).toInt()
+        val maxScrollWidthPx = (220f * dp).toInt()
         val bg = GradientDrawable().apply {
             setColor(JiancaiTokens.PanelBg.toArgb())
             cornerRadii = floatArrayOf(cornerPx, cornerPx, cornerPx, cornerPx, 0f, 0f, 0f, 0f)
@@ -108,11 +113,21 @@ internal fun JiancaiPreeditPopup(
             typeface = JiancaiAssets.typeface(context)
             maxLines = 1
             isSingleLine = true
-            ellipsize = TextUtils.TruncateAt.END
-            maxWidth = maxTextPx
             includeFontPadding = false
         }
-        val scrollView = HorizontalScrollView(context).apply {
+        val scrollView = object : HorizontalScrollView(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val cappedSpec = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+                    MeasureSpec.makeMeasureSpec(maxScrollWidthPx, MeasureSpec.AT_MOST)
+                } else {
+                    MeasureSpec.makeMeasureSpec(
+                        minOf(MeasureSpec.getSize(widthMeasureSpec), maxScrollWidthPx),
+                        MeasureSpec.AT_MOST,
+                    )
+                }
+                super.onMeasure(cappedSpec, heightMeasureSpec)
+            }
+        }.apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(
@@ -123,9 +138,37 @@ internal fun JiancaiPreeditPopup(
                 ),
             )
         }
+        val pencilDrawable = object : Drawable() {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = JiancaiTokens.HintText.toArgb()
+                style = Paint.Style.STROKE
+                strokeWidth = 1.35f * dp
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            private val path = Path()
+            override fun draw(canvas: Canvas) {
+                val w = bounds.width().toFloat()
+                val h = bounds.height().toFloat()
+                if (w <= 0f || h <= 0f) return
+                path.reset()
+                // 简洁的右下斜向编辑铅笔轮廓（0..1 归一化到实际像素尺寸）
+                path.moveTo(w * 0.16f, h * 0.84f)
+                path.lineTo(w * 0.22f, h * 0.62f)
+                path.lineTo(w * 0.72f, h * 0.12f)
+                path.lineTo(w * 0.88f, h * 0.28f)
+                path.lineTo(w * 0.38f, h * 0.78f)
+                path.close()
+                canvas.drawPath(path, paint)
+                canvas.drawLine(w * 0.60f, h * 0.24f, w * 0.76f, h * 0.40f, paint)
+            }
+            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+            override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+        }
         val editIcon = ImageView(context).apply {
-            setImageResource(android.R.drawable.ic_menu_edit)
-            setColorFilter(JiancaiTokens.HintText.toArgb())
+            setImageDrawable(pencilDrawable)
             val iconSize = (13f * dp).toInt()
             layoutParams = LinearLayout.LayoutParams(iconSize, iconSize).apply {
                 leftMargin = gapPx

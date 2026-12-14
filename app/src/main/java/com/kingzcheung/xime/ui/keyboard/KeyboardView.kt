@@ -2014,8 +2014,9 @@ fun KeyboardView(
                     drawContent()
                     InputLatencyTrace.finish(candidateState.value.traceEventId, "draw-submitted")
                 },
-                state = if (barPage is KeyboardPage.Overlay || candidateBarState is CandidateBarState.ClipboardDisplay &&
-                    viewModel.hasTemporaryHandwriting)
+                state = if (jiancaiComposingBar) CandidateBarState.Idle
+                    else if (barPage is KeyboardPage.Overlay || candidateBarState is CandidateBarState.ClipboardDisplay &&
+                        viewModel.hasTemporaryHandwriting)
                     CandidateBarState.Idle
                     // 手写页、语音常驻时不出刚复制的内容，但刚到的短信验证码照样出：验证码在哪种键盘上都要能点（12-08）。
                     else if (candidateBarState is CandidateBarState.ClipboardDisplay && (state.voiceSticky || state.isHandwritingMode))
@@ -2270,7 +2271,7 @@ fun KeyboardView(
                     },
                 ),
                 inlineSuggestions = if (barPage is KeyboardPage.Overlay) emptyList<Any>() else inlineSuggestions,
-                showPreeditPreview = preeditEditSession == null,
+                showPreeditPreview = !jiancaiSkinEnabled && preeditEditSession == null,
                 inlinePreeditEditor = drawPreeditEditor,
                 onEditPreedit = if (liveGlide == null && englishGlide == null && glideCandidatePreview.value.isEmpty() && !state.isAsciiMode && !isHandwritingPage &&
                     com.kingzcheung.xime.rime.PinyinEditBuffer.supports(state.currentSchemaId) &&

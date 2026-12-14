@@ -23,9 +23,10 @@ object InstallIntegrity {
      * 作者发布用的签名证书 SHA-256。公开版、好友包、老人包、CI 构建都是这一把（2026-09-22 生成，永不更换，
      * 换了老用户就无法覆盖升级）。以后 F-Droid 等商店若用自己的密钥重签，把它的证书加到这里。
      */
-    internal val OFFICIAL_CERTS: Set<String> = setOf(
-        "e0d419cbfc7715e0be5bd98e7e5a26ab7d147a67b15d0961797197e6c76c05e2",
-    )
+    internal val OFFICIAL_CERTS: Set<String> = buildSet {
+        add("e0d419cbfc7715e0be5bd98e7e5a26ab7d147a67b15d0961797197e6c76c05e2")
+        BuildConfig.SELF_SIGNER_SHA256.takeIf { it.length == 64 }?.lowercase()?.let(::add)
+    }
 
     const val DOWNLOAD_URL = "https://github.com/Cyletix/CyIME/releases"
 

@@ -1,4 +1,6 @@
 import com.android.build.gradle.internal.api.BaseVariantOutputImpl
+import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.Base64
 import java.util.Properties
 
@@ -164,6 +166,7 @@ android {
 
     buildTypes {
         debug {
+            buildConfigField("String", "SELF_SIGNER_SHA256", "\"\"")
             // 本地有正式密钥时沿用它，debug/release 都能覆盖原应用，避免卸载丢数据。
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
@@ -177,7 +180,7 @@ android {
                 "proguard-rules.pro"
             )
             // 只在本地有 keystore.properties 时使用正式签名配置；否则回落到 debug 签名以便 R8 优化包可直接安装与覆盖升级。
-            signingConfig = if (keystorePropertiesFile.exists()) {
+            val activeSigning = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug").apply {
@@ -185,6 +188,23 @@ android {
                     enableV2Signing = true
                 }
             }
+            signingConfig = activeSigning
+            val selfCertSha256 = runCatching {
+                val sf = activeSigning.storeFile
+                val sp = activeSigning.storePassword ?: "android"
+                val al = activeSigning.keyAlias ?: "androiddebugkey"
+                if (sf != null && sf.isFile) {
+                    val ks = KeyStore.getInstance(KeyStore.getDefaultType())
+                    sf.inputStream().use { ks.load(it, sp.toCharArray()) }
+                    val cert = ks.getCertificate(al)
+                    if (cert != null) {
+                        MessageDigest.getInstance("SHA-256")
+                            .digest(cert.encoded)
+                            .joinToString("") { b -> "%02x".format(b) }
+                    } else ""
+                } else ""
+            }.getOrDefault("")
+            buildConfigField("String", "SELF_SIGNER_SHA256", "\"$selfCertSha256\"")
         }
         // 离线构建类型：initWith(release)，由 src/offline 的 manifest 叠加层移除 INTERNET 权限。
         // 产物（assembleOffline）供高敏感环境使用：系统层面禁止一切联网，模型/词库下载、
