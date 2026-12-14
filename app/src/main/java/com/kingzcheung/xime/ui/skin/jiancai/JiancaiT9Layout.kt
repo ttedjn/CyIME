@@ -339,7 +339,6 @@ internal fun JiancaiT9Layout(
                 },
                 onLeft = { bridge.commitText("（）") },
                 onUp = { bridge.selectAll() },
-                onDown = { bridge.copy() },
                 onPress = { bridge.pressSound("delete") },
                 onRelease = { bridge.releaseSound("delete") },
             )

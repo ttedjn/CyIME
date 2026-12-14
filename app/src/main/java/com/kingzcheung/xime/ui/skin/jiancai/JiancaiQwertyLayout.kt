@@ -137,7 +137,7 @@ internal fun JiancaiQwertyLayout(
             ROW1_SPECS.forEach { spec ->
                 val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
                 val downVal = if (isAsciiMode) spec.enDown else spec.cnDown
-                val displayChar = if (isShifted || isComposingChinese) spec.letter.uppercase() else spec.letter.lowercase()
+                val displayChar = spec.letter.uppercase()
                 JiancaiKeyCap(
                     modifier = Modifier.weight(104f),
                     centerLabel = displayChar,
@@ -163,7 +163,7 @@ internal fun JiancaiQwertyLayout(
             ROW2_SPECS.forEach { spec ->
                 val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
                 val downVal = if (isAsciiMode) spec.enDown else spec.cnDown
-                val displayChar = if (isShifted || isComposingChinese) spec.letter.uppercase() else spec.letter.lowercase()
+                val displayChar = spec.letter.uppercase()
                 JiancaiKeyCap(
                     modifier = Modifier.weight(109f),
                     centerLabel = displayChar,
@@ -234,7 +234,7 @@ internal fun JiancaiQwertyLayout(
             ROW3_SPECS.forEach { spec ->
                 val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
                 val downLabel = spec.bottomActionLabel ?: if (isAsciiMode) spec.enDown else spec.cnDown
-                val displayChar = if (isShifted || isComposingChinese) spec.letter.uppercase() else spec.letter.lowercase()
+                val displayChar = spec.letter.uppercase()
                 JiancaiKeyCap(
                     modifier = Modifier.weight(109f),
                     centerLabel = displayChar,
@@ -259,7 +259,6 @@ internal fun JiancaiQwertyLayout(
                 onDelete = { onKeyPress("delete") },
                 onLeft = { bridge.clearAll() },
                 onUp = { bridge.selectAll() },
-                onDown = { bridge.openBaiduPanel() },
                 onPress = { bridge.pressSound("delete") },
                 onRelease = { bridge.releaseSound("delete") },
             )

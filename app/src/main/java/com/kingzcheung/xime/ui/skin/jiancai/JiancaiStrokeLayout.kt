@@ -233,7 +233,6 @@ internal fun JiancaiStrokeLayout(
                 onDelete = { onKeyPress("delete") },
                 onLeft = { bridge.clearAll() },
                 onUp = { bridge.showImePicker() },
-                onDown = { bridge.openBaiduPanel() },
                 onPress = { bridge.pressSound("delete") },
                 onRelease = { bridge.releaseSound("delete") },
             )
