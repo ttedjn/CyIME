@@ -12,9 +12,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -373,7 +371,6 @@ private fun JiancaiLeftShiftOrEscKey(
             !isAsciiMode && candidateState.value.let { it.isComposing || it.inputText.isNotEmpty() }
         }
     }
-    var lastShiftTapMs by remember { mutableLongStateOf(0L) }
 
     if (isComposingChinese) {
         JiancaiKeyCap(
@@ -403,13 +400,10 @@ private fun JiancaiLeftShiftOrEscKey(
             upText = "↑",
             downText = "↓",
             onTap = {
-                val now = android.os.SystemClock.uptimeMillis()
-                if (now - lastShiftTapMs <= 360L && shiftMode == ShiftMode.SINGLE) {
-                    lastShiftTapMs = 0L
-                    onKeyPress("shift_caps")
-                } else {
-                    lastShiftTapMs = now
-                    onKeyPress("shift")
+                when (shiftMode) {
+                    ShiftMode.OFF -> onKeyPress("shift_single")
+                    ShiftMode.SINGLE -> onKeyPress("shift_caps")
+                    ShiftMode.CAPS, ShiftMode.HELD -> onKeyPress("shift")
                 }
             },
             onUp = remember(bridge) { { _: String -> bridge.moveCursorUp() } },

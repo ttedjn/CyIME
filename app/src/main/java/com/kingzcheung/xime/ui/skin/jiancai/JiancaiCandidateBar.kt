@@ -67,6 +67,7 @@ import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.kingzcheung.xime.service.CandidateState
+import com.kingzcheung.xime.service.showsTypedEnglishWord
 
 private val CandidateItemShape = RoundedCornerShape(6.dp)
 
@@ -286,9 +287,14 @@ internal fun JiancaiCandidateBar(
     val fontFamily = rememberJiancaiFont()
     val scrollState = rememberScrollState()
     val hasCandidates = cs.candidates.isNotEmpty() || cs.isComposing || cs.inputText.isNotEmpty()
+    val associationWords = if (cs.showsTypedEnglishWord) {
+        listOf(cs.pendingEnglishText) + cs.associationCandidates
+    } else {
+        cs.associationCandidates
+    }
     val rawWords = when {
         hasCandidates -> cs.candidates
-        cs.associationCandidates.isNotEmpty() -> cs.associationCandidates
+        associationWords.isNotEmpty() -> associationWords
         else -> holdingWords
     }
     val visibleWords = if (rawWords.size > 30) rawWords.take(30) else rawWords
@@ -321,7 +327,7 @@ internal fun JiancaiCandidateBar(
                     modifier = Modifier
                         .fillMaxHeight()
                         .clip(CandidateItemShape)
-                        .clickable(enabled = hasCandidates || cs.associationCandidates.isNotEmpty()) {
+                        .clickable(enabled = hasCandidates || associationWords.isNotEmpty()) {
                             bridge.pressSound("cand_$idx")
                             if (hasCandidates) onCandidateSelect(idx) else onAssociationSelect(idx)
                         }

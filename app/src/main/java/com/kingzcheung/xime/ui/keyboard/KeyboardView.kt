@@ -1967,7 +1967,9 @@ fun KeyboardView(
                 barPage !is KeyboardPage.Overlay &&
                 candidateBarState !is CandidateBarState.ClipboardDisplay &&
                 inlineSuggestions.isEmpty() &&
-                (cs.candidates.isNotEmpty() || cs.isComposing || cs.inputText.isNotEmpty() ||
+                ((candidateBarState as? CandidateBarState.ChineseCandidates)?.candidates?.isNotEmpty() == true ||
+                    (candidateBarState as? CandidateBarState.AssociationOnly)?.candidates?.isNotEmpty() == true ||
+                    cs.candidates.isNotEmpty() || cs.isComposing || cs.inputText.isNotEmpty() ||
                     cs.associationCandidates.isNotEmpty() || holdingBar)
 
             val jiancaiHeldWords = if (holdingBar) {
