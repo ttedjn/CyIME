@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -91,10 +93,9 @@ private val ROW3_SPECS = listOf(
 
 /**
  * 简彩 26 键布局（严格对照 port/def_26.ini & port/en_26.ini）：
- * - 第一行 10 键（Q~P，1~0 / 符号）
- * - 第二行 9 键错位（A~L，左右各让出 30/1040 缩进）
- * - 第三行 Shift(139) + Z~M(7×109，下滑全选/剪切/复制/粘贴/历史/段首/段尾) + 退格(138)
- * - 第四行 123(139) | Ch/En(109) | </>(109) | 空格(327) | ，/.(109) | 回车(247)
+ * - 26 个字母键使用百度皮肤原版 `en26d_n` / `en26dd_n` 图集与 `84/140=0.60` 高度比例；
+ * - 将 `candidateState` 与 `shiftMode` 的状态读取下沉到左侧 Esc/Shift 与底栏左下角两个微组件，
+ *   确保开始打字、选词、切大小写时其余 28 个键零重组。
  */
 @Composable
 internal fun JiancaiQwertyLayout(
@@ -107,24 +108,13 @@ internal fun JiancaiQwertyLayout(
     onKeyPress: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shiftMode by viewModel.shiftMode.collectAsStateWithLifecycle()
-    val isShifted = shiftMode.isShifted
-    val isComposingChinese by remember(candidateState, isAsciiMode) {
-        derivedStateOf {
-            !isAsciiMode && candidateState.value.let { it.isComposing || it.inputText.isNotEmpty() }
-        }
-    }
-    var lastShiftTapMs by remember { mutableLongStateOf(0L) }
-
-    fun dispatchLetter(spec: JiancaiQwertyKeySpec) {
-        onKeyPress(spec.letter)
-    }
-
-    fun dispatchDown(spec: JiancaiQwertyKeySpec) {
-        when (spec.bottomActionId) {
-            "clipboard" -> bridge.openClipboard()
-            null -> bridge.commitText(if (isAsciiMode) spec.enDown else spec.cnDown)
-            else -> bridge.editing(spec.bottomActionId)
+    val dispatchDown = remember(bridge, isAsciiMode) {
+        { spec: JiancaiQwertyKeySpec ->
+            when (spec.bottomActionId) {
+                "clipboard" -> bridge.openClipboard()
+                null -> bridge.commitText(if (isAsciiMode) spec.enDown else spec.cnDown)
+                else -> bridge.editing(spec.bottomActionId)
+            }
         }
     }
 
@@ -135,265 +125,344 @@ internal fun JiancaiQwertyLayout(
     ) {
         val rowHeightDp = maxHeight / 4
         val showHints = rowHeightDp >= 42.dp
+        val letterTileHeight = (rowHeightDp * 0.60f).coerceIn(20.dp, 36.dp)
         val letterFontSize = (rowHeightDp.value * 0.44f).coerceIn(13f, 21f).sp
         val hintFontSize = (rowHeightDp.value * 0.19f).coerceIn(8f, 10f).sp
         val actionHintSize = (rowHeightDp.value * 0.17f).coerceIn(7.5f, 9f).sp
         val iconScale = (rowHeightDp.value / 54f).coerceIn(0.68f, 1f)
 
         Column(modifier = Modifier.fillMaxSize()) {
-        // 第 1 行：Q ~ P（10 键等宽 104）
-        Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            ROW1_SPECS.forEach { spec ->
-                val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
-                val downVal = if (isAsciiMode) spec.enDown else spec.cnDown
-                val displayChar = spec.letter.uppercase()
-                JiancaiKeyCap(
-                    modifier = Modifier.weight(104f),
-                    centerLabel = displayChar,
-                    centerFontSize = letterFontSize,
-                    topHint = upVal,
-                    bottomHint = downVal,
-                    topHintSize = hintFontSize,
-                    bottomHintSize = hintFontSize,
-                    showHints = showHints,
-                    showPressBubble = true,
-                    longPressItems = spec.holdChars,
-                    longPressCenterItems = if (isShifted) listOf(spec.letter.uppercase(), spec.letter.lowercase())
-                    else listOf(spec.letter.lowercase(), spec.letter.uppercase()),
-                    onTap = { dispatchLetter(spec) },
-                    onUp = { bridge.commitText(upVal) },
-                    onDown = { bridge.commitText(downVal) },
-                    onLongPressSelect = { selected -> bridge.commitText(selected) },
-                    onPress = { bridge.pressSound(spec.letter) },
-                    onRelease = { bridge.releaseSound(spec.letter) },
-                )
-            }
-        }
-
-        // 第 2 行：A ~ L（两侧缩进 30，9 键各 109，共 1041）
-        Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            Spacer(modifier = Modifier.weight(30f))
-            ROW2_SPECS.forEach { spec ->
-                val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
-                val downVal = if (isAsciiMode) spec.enDown else spec.cnDown
-                val displayChar = spec.letter.uppercase()
-                JiancaiKeyCap(
-                    modifier = Modifier.weight(109f),
-                    centerLabel = displayChar,
-                    centerFontSize = letterFontSize,
-                    topHint = upVal,
-                    bottomHint = downVal,
-                    topHintSize = hintFontSize,
-                    bottomHintSize = hintFontSize,
-                    showHints = showHints,
-                    showPressBubble = true,
-                    longPressItems = spec.holdChars,
-                    longPressCenterItems = if (isShifted) listOf(spec.letter.uppercase(), spec.letter.lowercase())
-                    else listOf(spec.letter.lowercase(), spec.letter.uppercase()),
-                    onTap = { dispatchLetter(spec) },
-                    onUp = { bridge.commitText(upVal) },
-                    onDown = { bridge.commitText(downVal) },
-                    onLongPressSelect = { selected -> bridge.commitText(selected) },
-                    onPress = { bridge.pressSound(spec.letter) },
-                    onRelease = { bridge.releaseSound(spec.letter) },
-                )
-            }
-            Spacer(modifier = Modifier.weight(30f))
-        }
-
-        // 第 3 行：Shift/Esc(139) + Z~M(7×109) + Backspace(138)
-        Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            if (isComposingChinese) {
-                JiancaiKeyCap(
-                    modifier = Modifier.weight(139f),
-                    centerLabel = "Esc",
-                    centerTextColor = JiancaiTokens.EscGreen,
-                    centerFontSize = 15.sp,
-                    centerFontWeight = FontWeight.Medium,
-                    isSpecialKey = true,
-                    onTap = { bridge.clearAll() },
-                    onPress = { bridge.pressSound("esc") },
-                    onRelease = { bridge.releaseSound("esc") },
-                )
-            } else {
-                val shiftIcon = when (shiftMode) {
-                    ShiftMode.OFF -> "shift_lower"
-                    ShiftMode.SINGLE -> "shift_single"
-                    ShiftMode.CAPS, ShiftMode.HELD -> "shift_caps"
+            // 第 1 行：Q ~ P（10 键等宽 104）
+            Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                ROW1_SPECS.forEach { spec ->
+                    JiancaiQwertyLetterKey(
+                        spec = spec,
+                        isAsciiMode = isAsciiMode,
+                        bridge = bridge,
+                        onKeyPress = onKeyPress,
+                        onDownAction = dispatchDown,
+                        letterTileHeight = letterTileHeight,
+                        letterFontSize = letterFontSize,
+                        topHintSize = hintFontSize,
+                        bottomHintSize = hintFontSize,
+                        showHints = showHints,
+                        modifier = Modifier.weight(104f),
+                    )
                 }
-                JiancaiKeyCap(
+            }
+
+            // 第 2 行：A ~ L（两侧缩进 30，9 键各 109，共 1041）
+            Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                Spacer(modifier = Modifier.weight(30f))
+                ROW2_SPECS.forEach { spec ->
+                    JiancaiQwertyLetterKey(
+                        spec = spec,
+                        isAsciiMode = isAsciiMode,
+                        bridge = bridge,
+                        onKeyPress = onKeyPress,
+                        onDownAction = dispatchDown,
+                        letterTileHeight = letterTileHeight,
+                        letterFontSize = letterFontSize,
+                        topHintSize = hintFontSize,
+                        bottomHintSize = hintFontSize,
+                        showHints = showHints,
+                        modifier = Modifier.weight(109f),
+                    )
+                }
+                Spacer(modifier = Modifier.weight(30f))
+            }
+
+            // 第 3 行：Shift/Esc(139) + Z~M(7×109) + Backspace(138)
+            Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                JiancaiLeftShiftOrEscKey(
+                    viewModel = viewModel,
+                    candidateState = candidateState,
+                    bridge = bridge,
+                    isAsciiMode = isAsciiMode,
+                    iconScale = iconScale,
+                    onKeyPress = onKeyPress,
                     modifier = Modifier.weight(139f),
-                    centerLabel = "Shift",
-                    centerIconName = shiftIcon,
-                    centerIconHeight = (19f * iconScale).dp,
-                    isSpecialKey = true,
-                    isHighlighted = shiftMode == ShiftMode.CAPS || shiftMode == ShiftMode.HELD,
-                    upText = "↑",
-                    downText = "↓",
-                    onTap = {
-                        val now = android.os.SystemClock.uptimeMillis()
-                        if (now - lastShiftTapMs <= 360L && shiftMode == ShiftMode.SINGLE) {
-                            lastShiftTapMs = 0L
-                            onKeyPress("shift_caps")
-                        } else {
-                            lastShiftTapMs = now
-                            onKeyPress("shift")
-                        }
-                    },
-                    onUp = { bridge.moveCursorUp() },
-                    onDown = { bridge.moveCursorDown() },
-                    onLongPress = { onKeyPress("shift_caps") },
-                    onPress = { bridge.pressSound("shift") },
-                    onRelease = { bridge.releaseSound("shift") },
+                )
+
+                ROW3_SPECS.forEach { spec ->
+                    JiancaiQwertyLetterKey(
+                        spec = spec,
+                        isAsciiMode = isAsciiMode,
+                        bridge = bridge,
+                        onKeyPress = onKeyPress,
+                        onDownAction = dispatchDown,
+                        letterTileHeight = letterTileHeight,
+                        letterFontSize = letterFontSize,
+                        topHintSize = hintFontSize,
+                        bottomHintSize = if (spec.bottomActionLabel != null) actionHintSize else hintFontSize,
+                        showHints = showHints,
+                        modifier = Modifier.weight(109f),
+                    )
+                }
+
+                JiancaiDeleteKey(
+                    modifier = Modifier.weight(138f),
+                    onDelete = remember(onKeyPress) { { onKeyPress("delete") } },
+                    onLeft = remember(bridge) { { bridge.clearAll() } },
+                    onUp = remember(bridge) { { bridge.selectAll() } },
+                    onPress = remember(bridge) { { bridge.pressSound("delete") } },
+                    onRelease = remember(bridge) { { bridge.releaseSound("delete") } },
                 )
             }
 
-            ROW3_SPECS.forEach { spec ->
-                val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
-                val downLabel = spec.bottomActionLabel ?: if (isAsciiMode) spec.enDown else spec.cnDown
-                val displayChar = spec.letter.uppercase()
+            // 第 4 行（底排）：123/'(139) | En/Ch(109) | </>(109) | 空格(327) | ，/.(109) | 回车(247)
+            Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                JiancaiBottomLeftModeKey(
+                    candidateState = candidateState,
+                    bridge = bridge,
+                    isAsciiMode = isAsciiMode,
+                    iconScale = iconScale,
+                    showHints = showHints,
+                    onKeyPress = onKeyPress,
+                    modifier = Modifier.weight(139f),
+                )
+
                 JiancaiKeyCap(
                     modifier = Modifier.weight(109f),
-                    centerLabel = displayChar,
-                    centerFontSize = letterFontSize,
-                    topHint = upVal,
-                    bottomHint = downLabel,
-                    topHintSize = hintFontSize,
-                    bottomHintSize = if (spec.bottomActionLabel != null) actionHintSize else hintFontSize,
-                    showHints = showHints,
-                    showPressBubble = true,
-                    longPressItems = spec.holdChars,
-                    longPressCenterItems = if (isShifted) listOf(spec.letter.uppercase(), spec.letter.lowercase())
-                    else listOf(spec.letter.lowercase(), spec.letter.uppercase()),
-                    onTap = { dispatchLetter(spec) },
-                    onUp = { bridge.commitText(upVal) },
-                    onDown = { dispatchDown(spec) },
-                    onLongPressSelect = { selected -> bridge.commitText(selected) },
-                    onPress = { bridge.pressSound(spec.letter) },
-                    onRelease = { bridge.releaseSound(spec.letter) },
-                )
-            }
-
-            JiancaiDeleteKey(
-                modifier = Modifier.weight(138f),
-                onDelete = { onKeyPress("delete") },
-                onLeft = { bridge.clearAll() },
-                onUp = { bridge.selectAll() },
-                onPress = { bridge.pressSound("delete") },
-                onRelease = { bridge.releaseSound("delete") },
-            )
-        }
-
-        // 第 4 行（底排）：123/'(139) | En/Ch(109) | </>(109) | 空格(327) | ，/.(109) | 回车(247)
-        Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            if (isComposingChinese) {
-                JiancaiKeyCap(
-                    modifier = Modifier.weight(139f),
-                    centerLabel = "'",
-                    centerTextColor = JiancaiTokens.SplitOrange,
-                    centerFontSize = (22f * iconScale).coerceAtLeast(15f).sp,
-                    centerFontWeight = FontWeight.Bold,
-                    isSpecialKey = true,
-                    showHints = showHints,
-                    upText = "段首",
-                    onTap = { onKeyPress("'") },
-                    onUp = { bridge.paragraphHome() },
-                    onPress = { bridge.pressSound("'") },
-                    onRelease = { bridge.releaseSound("'") },
-                )
-            } else {
-                JiancaiKeyCap(
-                    modifier = Modifier.weight(139f),
-                    centerLabel = "123",
-                    centerIconName = "num_123",
+                    centerLabel = if (isAsciiMode) "Ch" else "En",
+                    centerIconName = if (isAsciiMode) "lang_ch" else "lang_en",
                     centerIconHeight = (16f * iconScale).dp,
                     isSpecialKey = true,
                     showHints = showHints,
-                    upText = "段首",
-                    onTap = { bridge.openNumber() },
-                    onUp = { bridge.paragraphHome() },
-                    onPress = { bridge.pressSound("number") },
-                    onRelease = { bridge.releaseSound("number") },
+                    upText = "段尾",
+                    onTap = remember(bridge) { { bridge.toggleChineseEnglish() } },
+                    onUp = remember(bridge) { { bridge.paragraphEnd() } },
+                    onLongPress = remember(bridge) { { bridge.openSchemaList() } },
+                    onPress = remember(bridge) { { bridge.pressSound("ime_switch") } },
+                    onRelease = remember(bridge) { { bridge.releaseSound("ime_switch") } },
+                )
+
+                JiancaiKeyCap(
+                    modifier = Modifier.weight(109f),
+                    centerLabel = "</>",
+                    centerIconName = "sym_code",
+                    centerIconHeight = (16f * iconScale).dp,
+                    isSpecialKey = false,
+                    showHints = showHints,
+                    upText = "表情",
+                    onTap = remember(bridge) { { bridge.openSymbol() } },
+                    onUp = remember(bridge) { { bridge.openEmoji() } },
+                    onPress = remember(bridge) { { bridge.pressSound("symbol") } },
+                    onRelease = remember(bridge) { { bridge.releaseSound("symbol") } },
+                )
+
+                JiancaiSpaceKey(
+                    modifier = Modifier.weight(327f),
+                    isEnglish = isAsciiMode,
+                    onTap = remember(onKeyPress) { { onKeyPress("space") } },
+                    onSwipeUp = remember(isAsciiMode, bridge) {
+                        if (isAsciiMode) ({ bridge.showImePicker() }) else null
+                    },
+                    onCursorMove = callbacks.onCursorMove,
+                    onLongPressVoice = remember(uiState.isSttEnabled, bridge) {
+                        if (uiState.isSttEnabled) ({ bridge.toggleVoice() }) else null
+                    },
+                    onPress = remember(bridge) { { bridge.pressSound("space") } },
+                    onRelease = remember(bridge) { { bridge.releaseSound("space") } },
+                )
+
+                val punctCenter = if (isAsciiMode) "." else "，"
+                val punctUp = if (isAsciiMode) "," else "。"
+                val punctLeft = if (isAsciiMode) "，" else ","
+                val punctRight = if (isAsciiMode) "。" else "."
+                JiancaiKeyCap(
+                    modifier = Modifier.weight(109f),
+                    centerLabel = punctCenter,
+                    centerIconName = if (isAsciiMode) "punct_dot" else "punct_comma",
+                    centerIconHeight = (14f * iconScale).dp,
+                    isSpecialKey = false,
+                    showHints = showHints,
+                    upText = punctUp,
+                    leftText = punctLeft,
+                    rightText = punctRight,
+                    onTap = remember(bridge, punctCenter) { { bridge.commitText(punctCenter) } },
+                    onUp = remember(bridge, punctUp) { { bridge.commitText(punctUp) } },
+                    onLeft = remember(bridge, punctLeft) { { bridge.commitText(punctLeft) } },
+                    onRight = remember(bridge, punctRight) { { bridge.commitText(punctRight) } },
+                    onPress = remember(bridge, punctCenter) { { bridge.pressSound(punctCenter) } },
+                    onRelease = remember(bridge, punctCenter) { { bridge.releaseSound(punctCenter) } },
+                )
+
+                JiancaiKeyCap(
+                    modifier = Modifier.weight(247f),
+                    centerLabel = uiState.enterKeyText,
+                    centerIconName = "enter_send",
+                    centerIconHeight = (24f * iconScale).dp,
+                    isSpecialKey = true,
+                    upText = "收起",
+                    leftText = "换行",
+                    onTap = remember(onKeyPress) { { onKeyPress("enter") } },
+                    onUp = remember(bridge) { { bridge.hideKeyboard() } },
+                    onLeft = remember(bridge) { { bridge.newline() } },
+                    onPress = remember(bridge) { { bridge.pressSound("enter") } },
+                    onRelease = remember(bridge) { { bridge.releaseSound("enter") } },
                 )
             }
-
-            JiancaiKeyCap(
-                modifier = Modifier.weight(109f),
-                centerLabel = if (isAsciiMode) "Ch" else "En",
-                centerIconName = if (isAsciiMode) "lang_ch" else "lang_en",
-                centerIconHeight = (16f * iconScale).dp,
-                isSpecialKey = true,
-                showHints = showHints,
-                upText = "段尾",
-                onTap = { bridge.toggleChineseEnglish() },
-                onUp = { bridge.paragraphEnd() },
-                onLongPress = { bridge.openSchemaList() },
-                onPress = { bridge.pressSound("ime_switch") },
-                onRelease = { bridge.releaseSound("ime_switch") },
-            )
-
-            JiancaiKeyCap(
-                modifier = Modifier.weight(109f),
-                centerLabel = "</>",
-                centerIconName = "sym_code",
-                centerIconHeight = (16f * iconScale).dp,
-                isSpecialKey = false,
-                showHints = showHints,
-                upText = "表情",
-                onTap = { bridge.openSymbol() },
-                onUp = { bridge.openEmoji() },
-                onPress = { bridge.pressSound("symbol") },
-                onRelease = { bridge.releaseSound("symbol") },
-            )
-
-            JiancaiSpaceKey(
-                modifier = Modifier.weight(327f),
-                isEnglish = isAsciiMode,
-                onTap = { onKeyPress("space") },
-                onSwipeUp = if (isAsciiMode) ({ bridge.showImePicker() }) else null,
-                onCursorMove = callbacks.onCursorMove,
-                onLongPressVoice = if (uiState.isSttEnabled) ({ bridge.toggleVoice() }) else null,
-                onPress = { bridge.pressSound("space") },
-                onRelease = { bridge.releaseSound("space") },
-            )
-
-            val punctCenter = if (isAsciiMode) "." else "，"
-            val punctUp = if (isAsciiMode) "," else "。"
-            val punctLeft = if (isAsciiMode) "，" else ","
-            val punctRight = if (isAsciiMode) "。" else "."
-            JiancaiKeyCap(
-                modifier = Modifier.weight(109f),
-                centerLabel = punctCenter,
-                centerIconName = if (isAsciiMode) "punct_dot" else "punct_comma",
-                centerIconHeight = (14f * iconScale).dp,
-                isSpecialKey = false,
-                showHints = showHints,
-                upText = punctUp,
-                leftText = punctLeft,
-                rightText = punctRight,
-                onTap = { bridge.commitText(punctCenter) },
-                onUp = { bridge.commitText(punctUp) },
-                onLeft = { bridge.commitText(punctLeft) },
-                onRight = { bridge.commitText(punctRight) },
-                onPress = { bridge.pressSound(punctCenter) },
-                onRelease = { bridge.releaseSound(punctCenter) },
-            )
-
-            JiancaiKeyCap(
-                modifier = Modifier.weight(247f),
-                centerLabel = uiState.enterKeyText,
-                centerIconName = "enter_send",
-                centerIconHeight = (24f * iconScale).dp,
-                isSpecialKey = true,
-                upText = "收起",
-                leftText = "换行",
-                onTap = { onKeyPress("enter") },
-                onUp = { bridge.hideKeyboard() },
-                onLeft = { bridge.newline() },
-                onPress = { bridge.pressSound("enter") },
-                onRelease = { bridge.releaseSound("enter") },
-            )
         }
+    }
+}
+
+@Composable
+private fun JiancaiQwertyLetterKey(
+    spec: JiancaiQwertyKeySpec,
+    isAsciiMode: Boolean,
+    bridge: JiancaiActionBridge,
+    onKeyPress: (String) -> Unit,
+    onDownAction: (JiancaiQwertyKeySpec) -> Unit,
+    letterTileHeight: Dp,
+    letterFontSize: TextUnit,
+    topHintSize: TextUnit,
+    bottomHintSize: TextUnit,
+    showHints: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
+    val downLabel = spec.bottomActionLabel ?: if (isAsciiMode) spec.enDown else spec.cnDown
+    val displayChar = remember(spec.letter) { spec.letter.uppercase() }
+    val centerItems = remember(spec.letter) { listOf(spec.letter.lowercase(), displayChar) }
+    val onTap = remember(spec.letter, onKeyPress) { { onKeyPress(spec.letter) } }
+    val onUp = remember(bridge, upVal) { { _: String -> bridge.commitText(upVal) } }
+    val onDown = remember(spec, onDownAction) { { _: String -> onDownAction(spec) } }
+    val onLongPressSelect = remember(bridge) { { selected: String -> bridge.commitText(selected) } }
+    val onPress = remember(bridge, spec.letter) { { bridge.pressSound(spec.letter) } }
+    val onRelease = remember(bridge, spec.letter) { { bridge.releaseSound(spec.letter) } }
+
+    JiancaiKeyCap(
+        modifier = modifier,
+        centerLabel = displayChar,
+        letterTileChar = spec.letter[0],
+        letterTileHeight = letterTileHeight,
+        centerFontSize = letterFontSize,
+        topHint = upVal,
+        bottomHint = downLabel,
+        topHintSize = topHintSize,
+        bottomHintSize = bottomHintSize,
+        showHints = showHints,
+        showPressBubble = true,
+        longPressItems = spec.holdChars,
+        longPressCenterItems = centerItems,
+        onTap = onTap,
+        onUp = onUp,
+        onDown = onDown,
+        onLongPressSelect = onLongPressSelect,
+        onPress = onPress,
+        onRelease = onRelease,
+    )
+}
+
+@Composable
+private fun JiancaiLeftShiftOrEscKey(
+    viewModel: KeyboardViewModel,
+    candidateState: State<CandidateState>,
+    bridge: JiancaiActionBridge,
+    isAsciiMode: Boolean,
+    iconScale: Float,
+    onKeyPress: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shiftMode by viewModel.shiftMode.collectAsStateWithLifecycle()
+    val isComposingChinese by remember(candidateState, isAsciiMode) {
+        derivedStateOf {
+            !isAsciiMode && candidateState.value.let { it.isComposing || it.inputText.isNotEmpty() }
         }
+    }
+    var lastShiftTapMs by remember { mutableLongStateOf(0L) }
+
+    if (isComposingChinese) {
+        JiancaiKeyCap(
+            modifier = modifier,
+            centerLabel = "Esc",
+            centerTextColor = JiancaiTokens.EscGreen,
+            centerFontSize = 15.sp,
+            centerFontWeight = FontWeight.Medium,
+            isSpecialKey = true,
+            onTap = remember(bridge) { { bridge.clearAll() } },
+            onPress = remember(bridge) { { bridge.pressSound("esc") } },
+            onRelease = remember(bridge) { { bridge.releaseSound("esc") } },
+        )
+    } else {
+        val shiftIcon = when (shiftMode) {
+            ShiftMode.OFF -> "shift_lower"
+            ShiftMode.SINGLE -> "shift_single"
+            ShiftMode.CAPS, ShiftMode.HELD -> "shift_caps"
+        }
+        JiancaiKeyCap(
+            modifier = modifier,
+            centerLabel = "Shift",
+            centerIconName = shiftIcon,
+            centerIconHeight = (19f * iconScale).dp,
+            isSpecialKey = true,
+            isHighlighted = shiftMode == ShiftMode.CAPS || shiftMode == ShiftMode.HELD,
+            upText = "↑",
+            downText = "↓",
+            onTap = {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastShiftTapMs <= 360L && shiftMode == ShiftMode.SINGLE) {
+                    lastShiftTapMs = 0L
+                    onKeyPress("shift_caps")
+                } else {
+                    lastShiftTapMs = now
+                    onKeyPress("shift")
+                }
+            },
+            onUp = remember(bridge) { { _: String -> bridge.moveCursorUp() } },
+            onDown = remember(bridge) { { _: String -> bridge.moveCursorDown() } },
+            onLongPress = remember(onKeyPress) { { onKeyPress("shift_caps") } },
+            onPress = remember(bridge) { { bridge.pressSound("shift") } },
+            onRelease = remember(bridge) { { bridge.releaseSound("shift") } },
+        )
+    }
+}
+
+@Composable
+private fun JiancaiBottomLeftModeKey(
+    candidateState: State<CandidateState>,
+    bridge: JiancaiActionBridge,
+    isAsciiMode: Boolean,
+    iconScale: Float,
+    showHints: Boolean,
+    onKeyPress: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isComposingChinese by remember(candidateState, isAsciiMode) {
+        derivedStateOf {
+            !isAsciiMode && candidateState.value.let { it.isComposing || it.inputText.isNotEmpty() }
+        }
+    }
+
+    if (isComposingChinese) {
+        JiancaiKeyCap(
+            modifier = modifier,
+            centerLabel = "'",
+            centerTextColor = JiancaiTokens.SplitOrange,
+            centerFontSize = (22f * iconScale).coerceAtLeast(15f).sp,
+            centerFontWeight = FontWeight.Bold,
+            isSpecialKey = true,
+            showHints = showHints,
+            upText = "段首",
+            onTap = remember(onKeyPress) { { onKeyPress("'") } },
+            onUp = remember(bridge) { { _: String -> bridge.paragraphHome() } },
+            onPress = remember(bridge) { { bridge.pressSound("'") } },
+            onRelease = remember(bridge) { { bridge.releaseSound("'") } },
+        )
+    } else {
+        JiancaiKeyCap(
+            modifier = modifier,
+            centerLabel = "123",
+            centerIconName = "num_123",
+            centerIconHeight = (16f * iconScale).dp,
+            isSpecialKey = true,
+            showHints = showHints,
+            upText = "段首",
+            onTap = remember(bridge) { { bridge.openNumber() } },
+            onUp = remember(bridge) { { _: String -> bridge.paragraphHome() } },
+            onPress = remember(bridge) { { bridge.pressSound("number") } },
+            onRelease = remember(bridge) { { bridge.releaseSound("number") } },
+        )
     }
 }

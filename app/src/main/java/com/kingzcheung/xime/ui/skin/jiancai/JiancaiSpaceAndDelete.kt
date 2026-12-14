@@ -1,7 +1,6 @@
 package com.kingzcheung.xime.ui.skin.jiancai
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +43,7 @@ import kotlin.math.abs
 /**
  * 简彩空格键：
  * - 还原 `/////` 斜杠图标（中文红灰斜杠 / 英文橙灰斜杠，或数字键盘文本“空格”）；
+ * - 按压态在 drawBehind 绘制阶段读取，按下/松手零重组；
  * - 点按输入空格（支持多指交叠不吞键）；
  * - 左右滑动连续移动光标（F51/F52）；
  * - 上滑可绑定“0”（九键）或“切换输入法”（英文 26 键 F25）；
@@ -72,7 +72,7 @@ internal fun JiancaiSpaceKey(
     val iconName = if (centerTextOverride != null) null else if (isEnglish) "space_en" else "space_cn"
     val iconBitmap = rememberJiancaiIcon(iconName)
 
-    var pressed by remember { mutableStateOf(false) }
+    val pressedState = remember { mutableStateOf(false) }
     var cursorMoving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -89,11 +89,8 @@ internal fun JiancaiSpaceKey(
 
     val cornerPx = with(density) { cornerRadius.toPx() }
     val shadowOffsetPx = with(density) { 1.5.dp.toPx() }
-    val bgBrush = when {
-        pressed -> JiancaiTokens.PressedKeyBrush
-        isSpecialKey -> JiancaiTokens.SpecialKeyBrush
-        else -> JiancaiTokens.NormalKeyBrush
-    }
+    val restBrush = if (isSpecialKey) JiancaiTokens.SpecialKeyBrush else JiancaiTokens.NormalKeyBrush
+    val clipShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
     Box(
         modifier = modifier
@@ -102,7 +99,7 @@ internal fun JiancaiSpaceKey(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    pressed = true
+                    pressedState.value = true
                     currentPress?.invoke()
 
                     var settled = false
@@ -179,7 +176,7 @@ internal fun JiancaiSpaceKey(
                     } finally {
                         KeyPressOrder.end(pressOrder)
                         voiceJob?.cancel()
-                        pressed = false
+                        pressedState.value = false
                         cursorMoving = false
                         currentRelease?.invoke()
                     }
@@ -193,9 +190,13 @@ internal fun JiancaiSpaceKey(
                     size = size,
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
                 )
+                drawRoundRect(
+                    brush = if (pressedState.value) JiancaiTokens.PressedKeyBrush else restBrush,
+                    size = size,
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                )
             }
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(bgBrush),
+            .clip(clipShape),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -208,7 +209,7 @@ internal fun JiancaiSpaceKey(
             if (!topHint.isNullOrEmpty()) {
                 Text(
                     text = topHint,
-                    color = if (pressed) JiancaiTokens.TextPressed.copy(alpha = 0.85f) else JiancaiTokens.HintText,
+                    color = JiancaiTokens.HintText,
                     fontSize = 10.sp,
                     lineHeight = 10.sp,
                     fontFamily = fontFamily,
@@ -236,7 +237,7 @@ internal fun JiancaiSpaceKey(
                 } else if (!centerTextOverride.isNullOrEmpty()) {
                     Text(
                         text = centerTextOverride,
-                        color = if (pressed) JiancaiTokens.TextPressed else JiancaiTokens.TextPrimary,
+                        color = JiancaiTokens.TextPrimary,
                         fontSize = 15.sp,
                         fontFamily = fontFamily,
                     )
@@ -251,8 +252,7 @@ internal fun JiancaiSpaceKey(
 /**
  * 简彩退格键：
  * - 点按退格 + 按住连续退格（跟随 CyIME 退格速度设置）；
- * - 左滑清空（F40）、上滑全选（F47）、下滑打开编辑数字复合面板（Z+baidu，九键下可自定义）；
- * - 按下首帧立即高亮（#574ED5）。
+ * - 按压态仅在 drawBehind 绘制阶段读取，按下/松手零重组。
  */
 @Composable
 internal fun JiancaiDeleteKey(
@@ -272,7 +272,7 @@ internal fun JiancaiDeleteKey(
     val repeatIntervalMs = prefs.deleteRepeatSpeed.intervalMs.coerceAtLeast(35L)
     val iconBitmap = rememberJiancaiIcon("backspace")
 
-    var pressed by remember { mutableStateOf(false) }
+    val pressedState = remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val currentDelete by rememberUpdatedState(onDelete)
@@ -288,7 +288,7 @@ internal fun JiancaiDeleteKey(
 
     val cornerPx = with(density) { cornerRadius.toPx() }
     val shadowOffsetPx = with(density) { 1.5.dp.toPx() }
-    val bgBrush = if (pressed) JiancaiTokens.PressedKeyBrush else JiancaiTokens.SpecialKeyBrush
+    val clipShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
     Box(
         modifier = modifier
@@ -297,7 +297,7 @@ internal fun JiancaiDeleteKey(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    pressed = true
+                    pressedState.value = true
                     currentPress?.invoke()
 
                     var moved = false
@@ -350,7 +350,7 @@ internal fun JiancaiDeleteKey(
                         }
                     } finally {
                         repeatJob.cancel()
-                        pressed = false
+                        pressedState.value = false
                         currentRelease?.invoke()
                     }
                 }
@@ -363,9 +363,13 @@ internal fun JiancaiDeleteKey(
                     size = size,
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
                 )
+                drawRoundRect(
+                    brush = if (pressedState.value) JiancaiTokens.PressedKeyBrush else JiancaiTokens.SpecialKeyBrush,
+                    size = size,
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                )
             }
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(bgBrush),
+            .clip(clipShape),
         contentAlignment = Alignment.Center,
     ) {
         if (iconBitmap != null) {

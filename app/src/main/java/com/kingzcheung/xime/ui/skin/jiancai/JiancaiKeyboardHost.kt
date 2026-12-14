@@ -19,6 +19,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import com.kingzcheung.xime.keyboard.KeyboardPage
 import com.kingzcheung.xime.keyboard.PanelType
+import com.kingzcheung.xime.keyboard.ToolbarAction
 import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.settings.LayoutKind
@@ -64,11 +65,16 @@ internal class JiancaiSkinSession(
 ) {
     var currentUiState: KeyboardUiState = initialUiState
     var currentOnKeyPress: (String) -> Unit = initialOnKeyPress
+    var currentKeyPressOverride: ((String) -> Unit)? = null
     var overlay by mutableStateOf(JiancaiOverlay.NONE)
     val previewController = JiancaiSharedPreviewController()
 
     val stableOnKeyPress: (String) -> Unit = { key ->
         currentOnKeyPress(key)
+    }
+
+    val stableDispatchKeyPress: (String) -> Unit = { key ->
+        (currentKeyPressOverride ?: currentOnKeyPress)(key)
     }
 
     val bridge: JiancaiActionBridge = JiancaiActionBridge(
@@ -116,6 +122,7 @@ internal fun JiancaiTopBar(
     page: KeyboardPage,
     candidateState: State<CandidateState>,
     candidatePageExpanded: Boolean,
+    toolbarActions: List<ToolbarAction> = emptyList(),
     onCandidateSelect: (Int) -> Unit,
     onAssociationSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -126,6 +133,7 @@ internal fun JiancaiTopBar(
         candidateState = candidateState,
         bridge = session.bridge,
         candidatePageExpanded = candidatePageExpanded,
+        toolbarActions = toolbarActions,
         onToggleExpand = {
             val next = !candidatePageExpanded
             session.viewModel.setCandidatePageExpanded(next)
@@ -175,7 +183,8 @@ internal fun JiancaiMainKeyboardSwitch(
 ): Boolean {
     val uiState = session.currentUiState
     if (uiState.handwritingExpanded) return false
-    val dispatchKeyPress = onKeyPressOverride ?: session.stableOnKeyPress
+    session.currentKeyPressOverride = onKeyPressOverride
+    val dispatchKeyPress = session.stableDispatchKeyPress
 
     val kind = uiState.inputProfile.layout.kind
     if (session.overlay == JiancaiOverlay.NONE && (

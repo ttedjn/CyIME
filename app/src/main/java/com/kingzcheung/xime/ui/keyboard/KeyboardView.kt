@@ -1971,6 +1971,7 @@ fun KeyboardView(
                     page = barPage,
                     candidateState = candidateState,
                     candidatePageExpanded = candidatePageExpanded,
+                    toolbarActions = toolbarQuickActions,
                     onCandidateSelect = { index ->
                         val resolved = if (callbacks.isCandidateSnapshotCurrent(cs)) index
                             else callbacks.candidateMenu.updatedTapIndex(cs, index, false) ?: index

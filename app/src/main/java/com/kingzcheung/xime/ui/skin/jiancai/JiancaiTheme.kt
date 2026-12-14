@@ -1,25 +1,34 @@
 package com.kingzcheung.xime.ui.skin.jiancai
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.view.View
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -36,11 +45,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -73,7 +85,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 /**
- * 简彩丨深 Amk v220320a 视觉规范、异步资源预加载与零重组按键容器。
+ * 简彩丨深 Amk v220320a 视觉规范、异步资源预加载、百度原版字母图集与零重组按键容器。
  */
 internal object JiancaiTokens {
     val WindowBg = Color(0xFF090909)
@@ -110,11 +122,28 @@ internal object JiancaiTokens {
 }
 
 internal object JiancaiAssets {
+    private const val QWERTY_ORDER = "QWERTYUIOPASDFGHJKLZXCVBNM"
+    private const val TILE_COUNT = 26
+
     private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
     private val preloaded = AtomicBoolean(false)
 
     @Volatile
+    private var cachedTypeface: Typeface? = null
+
+    @Volatile
     private var cachedFont: FontFamily? = null
+
+    @Volatile
+    private var normalTiles: Array<ImageBitmap?>? = null
+
+    @Volatile
+    private var pressedTiles: Array<ImageBitmap?>? = null
+
+    @Volatile
+    private var pressedBitmaps: Array<Bitmap?>? = null
+
+    private val tileLock = Any()
 
     private val PRELOAD_ICON_NAMES = listOf(
         "arrow_down", "arrow_up", "backspace", "clear_x", "enter_26", "enter_num",
@@ -129,19 +158,28 @@ internal object JiancaiAssets {
         if (!preloaded.compareAndSet(false, true)) return
         val appContext = context.applicationContext
         withContext(Dispatchers.IO) {
+            typeface(appContext)
             fontFamily(appContext)
+            ensureLetterTiles(appContext)
             for (name in PRELOAD_ICON_NAMES) {
                 icon(appContext, name)
             }
         }
     }
 
+    fun typeface(context: Context): Typeface {
+        cachedTypeface?.let { return it }
+        val tf = runCatching {
+            Typeface.createFromAsset(context.assets, "skins/jiancai/font.ttf")
+        }.getOrElse { Typeface.DEFAULT }
+        cachedTypeface = tf
+        return tf
+    }
+
     fun fontFamily(context: Context): FontFamily {
         cachedFont?.let { return it }
-        val loaded = runCatching {
-            val tf = Typeface.createFromAsset(context.assets, "skins/jiancai/font.ttf")
-            FontFamily(tf)
-        }.getOrElse { FontFamily.Default }
+        val tf = typeface(context)
+        val loaded = if (tf === Typeface.DEFAULT) FontFamily.Default else FontFamily(tf)
         cachedFont = loaded
         return loaded
     }
@@ -155,6 +193,56 @@ internal object JiancaiAssets {
         }.getOrNull() ?: return null
         iconCache[name] = bmp
         return bmp
+    }
+
+    private fun letterIndex(ch: Char): Int = QWERTY_ORDER.indexOf(ch.uppercaseChar())
+
+    private fun ensureLetterTiles(context: Context) {
+        if (normalTiles != null && pressedTiles != null && pressedBitmaps != null) return
+        synchronized(tileLock) {
+            if (normalTiles == null) {
+                normalTiles = sliceSheet(context, "skins/jiancai/en26d_n.png")?.second
+            }
+            if (pressedTiles == null || pressedBitmaps == null) {
+                val sliced = sliceSheet(context, "skins/jiancai/en26dd_n.png")
+                if (sliced != null) {
+                    pressedBitmaps = sliced.first
+                    pressedTiles = sliced.second
+                }
+            }
+        }
+    }
+
+    private fun sliceSheet(context: Context, assetPath: String): Pair<Array<Bitmap?>, Array<ImageBitmap?>>? {
+        val sheet = runCatching {
+            context.assets.open(assetPath).use { BitmapFactory.decodeStream(it) }
+        }.getOrNull() ?: return null
+        val tileW = (sheet.width / TILE_COUNT).coerceAtLeast(1)
+        val tileH = sheet.height.coerceAtLeast(1)
+        val bitmaps = arrayOfNulls<Bitmap>(TILE_COUNT)
+        val images = arrayOfNulls<ImageBitmap>(TILE_COUNT)
+        for (i in 0 until TILE_COUNT) {
+            val crop = Bitmap.createBitmap(sheet, i * tileW, 0, tileW, tileH)
+            bitmaps[i] = crop
+            images[i] = crop.asImageBitmap()
+        }
+        sheet.recycle()
+        return bitmaps to images
+    }
+
+    fun letterTile(context: Context, letter: Char, pressed: Boolean): ImageBitmap? {
+        val idx = letterIndex(letter)
+        if (idx !in 0 until TILE_COUNT) return null
+        ensureLetterTiles(context)
+        val table = if (pressed) pressedTiles else normalTiles
+        return table?.getOrNull(idx)
+    }
+
+    fun letterPressedBitmap(context: Context, letter: Char): Bitmap? {
+        val idx = letterIndex(letter)
+        if (idx !in 0 until TILE_COUNT) return null
+        ensureLetterTiles(context)
+        return pressedBitmaps?.getOrNull(idx)
     }
 }
 
@@ -171,168 +259,325 @@ internal fun rememberJiancaiIcon(name: String?): ImageBitmap? {
     return remember(name) { JiancaiAssets.icon(context, name) }
 }
 
+private class KeyBoundsHolder {
+    var rect: Rect = Rect.Zero
+}
+
 /**
  * 整盘共享悬浮预览控制器：
- * - 普通点按与滑动气泡直接画在键盘层内（零 WindowManager Popup IPC 卡顿）；
- * - 长按韵母/多选条使用精确边界钳位的单一 Popup + CyIME 等宽格步进，不超出屏幕且顺滑逐格切换。
+ * - 普通点按与滑动气泡直接交给 Android ViewOverlay 原生 Drawable 绘制（零 Compose 重组、零布局测量、零 IPC）；
+ * - 只有长按多选条（声调/符号等）才更新 Compose 状态并弹出边界钳位 Popup。
  */
 @Stable
 internal class JiancaiSharedPreviewController {
-    var swipeState by mutableStateOf(SwipeState())
-    var keyBounds by mutableStateOf(Rect.Zero)
-    var containerBounds by mutableStateOf(Rect.Zero)
-    var showPressBubble by mutableStateOf(false)
+    var containerBounds: Rect = Rect.Zero
+    var bubbleDrawable: JiancaiPressBubbleDrawable? = null
 
-    fun update(state: SwipeState, bounds: Rect, enablePressBubble: Boolean) {
+    var menuSwipeState by mutableStateOf<SwipeState?>(null)
+        private set
+    var menuKeyBounds by mutableStateOf(Rect.Zero)
+        private set
+
+    fun update(state: SwipeState, bounds: Rect, enablePressBubble: Boolean, context: Context) {
         val hasMenu = state.isLongPress && state.longPressItems.isNotEmpty()
+        if (hasMenu) {
+            bubbleDrawable?.hide()
+            menuSwipeState = state
+            menuKeyBounds = bounds
+            return
+        }
+        if (menuSwipeState != null) {
+            menuSwipeState = null
+        }
         val hasSwipe = state.isSwiping && !state.swipeText.isNullOrEmpty()
         val hasPress = enablePressBubble && state.isPressed && !state.pressedText.isNullOrEmpty()
-        if (hasMenu || hasSwipe || hasPress) {
-            swipeState = state
-            keyBounds = bounds
-            showPressBubble = hasPress && !hasMenu && !hasSwipe
+        if (hasSwipe || hasPress) {
+            val label = if (hasSwipe) state.swipeText.orEmpty() else state.pressedText.orEmpty()
+            val letterTile = if (!hasSwipe && label.length == 1) {
+                JiancaiAssets.letterPressedBitmap(context, label[0])
+            } else null
+            bubbleDrawable?.show(
+                label = label,
+                letterBitmap = letterTile,
+                keyBounds = bounds,
+                containerBounds = containerBounds,
+            )
         } else {
-            clear()
+            bubbleDrawable?.hide()
         }
     }
 
     fun clear() {
-        if (swipeState.isPressed || swipeState.isSwiping || swipeState.isLongPress) {
-            swipeState = SwipeState()
-            showPressBubble = false
+        bubbleDrawable?.hide()
+        if (menuSwipeState != null) {
+            menuSwipeState = null
         }
     }
 }
 
 internal val LocalJiancaiPreview = compositionLocalOf<JiancaiSharedPreviewController?> { null }
 
+/**
+ * 原生 ViewOverlay 气泡绘制层：仿照 CyIME PressBubbleLayer，在 rootView.overlay 中直接用 Canvas 画气泡，
+ * 打字按下/松手全程 0 Compose 重组、0 Popup 窗口开销，且可自然越过键盘顶边覆盖在候选栏上方。
+ */
+internal class JiancaiPressBubbleDrawable(
+    private val host: View,
+    private val composeView: View,
+    typeface: Typeface,
+) : Drawable() {
+    private val hostLoc = IntArray(2)
+    private val composeLoc = IntArray(2)
+    private var anchor: LayoutCoordinates? = null
+
+    private val density = composeView.resources.displayMetrics.density
+    private val cornerPx = 8f * density
+    private val bubbleHeightPx = 46f * density
+    private val gapPx = 6f * density
+    private val minWidthPx = 42f * density
+    private val shadowYOffsetPx = 2f * density
+    private val boundsF = RectF()
+    private val shadowBoundsF = RectF()
+    private val dstRectF = RectF()
+
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x88000000.toInt()
+    }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFAFAFA.toInt()
+        textSize = 22f * composeView.resources.displayMetrics.scaledDensity
+        textAlign = Paint.Align.CENTER
+        this.typeface = Typeface.create(typeface, Typeface.NORMAL)
+    }
+
+    private var showing = false
+    private var label: String = ""
+    private var letterBitmap: Bitmap? = null
+    private var lastShaderTop = Float.NaN
+    private var lastShaderBottom = Float.NaN
+
+    fun anchorTo(coordinates: LayoutCoordinates) {
+        anchor = coordinates
+    }
+
+    fun show(label: String, letterBitmap: Bitmap?, keyBounds: Rect, containerBounds: Rect) {
+        if (label.isEmpty() || keyBounds == Rect.Zero) {
+            hide()
+            return
+        }
+        val origin = currentOrigin() ?: run {
+            hide()
+            return
+        }
+        val kbW = containerBounds.width.takeIf { it > 0f } ?: (keyBounds.width * 10f).coerceAtLeast(minWidthPx)
+        val keyLeftInContainer = keyBounds.left - containerBounds.left
+        val keyTopInContainer = keyBounds.top - containerBounds.top
+        val boxW = keyBounds.width.coerceAtLeast(minWidthPx)
+        val centerX = keyLeftInContainer + keyBounds.width * 0.5f
+        val left = origin.x + (centerX - boxW * 0.5f)
+            .coerceIn(2f, (kbW - boxW - 2f).coerceAtLeast(2f))
+        val top = (origin.y + keyTopInContainer - bubbleHeightPx - gapPx).coerceAtLeast(2f)
+
+        boundsF.set(left, top, left + boxW, top + bubbleHeightPx)
+        shadowBoundsF.set(left, top + shadowYOffsetPx, left + boxW, top + bubbleHeightPx + shadowYOffsetPx)
+        this.label = label
+        this.letterBitmap = letterBitmap
+        showing = true
+        setBounds(
+            boundsF.left.toInt() - 4,
+            boundsF.top.toInt() - 4,
+            boundsF.right.toInt() + 4,
+            shadowBoundsF.bottom.toInt() + 4,
+        )
+        invalidateSelf()
+    }
+
+    fun hide() {
+        if (!showing) return
+        showing = false
+        label = ""
+        letterBitmap = null
+        invalidateSelf()
+    }
+
+    private fun currentOrigin(): Offset? {
+        val coords = anchor?.takeIf { it.isAttached } ?: return null
+        val inRoot = coords.findRootCoordinates().localPositionOf(coords, Offset.Zero)
+        composeView.getLocationInWindow(composeLoc)
+        host.getLocationInWindow(hostLoc)
+        return Offset(
+            composeLoc[0] - hostLoc[0] + inRoot.x,
+            composeLoc[1] - hostLoc[1] + inRoot.y,
+        )
+    }
+
+    override fun draw(canvas: AndroidCanvas) {
+        if (!showing) return
+        if (lastShaderTop != boundsF.top || lastShaderBottom != boundsF.bottom) {
+            lastShaderTop = boundsF.top
+            lastShaderBottom = boundsF.bottom
+            fillPaint.shader = LinearGradient(
+                0f, boundsF.top, 0f, boundsF.bottom,
+                0xFF574ED5.toInt(), 0xFF4B42BD.toInt(),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRoundRect(shadowBoundsF, cornerPx, cornerPx, shadowPaint)
+        canvas.drawRoundRect(boundsF, cornerPx, cornerPx, fillPaint)
+
+        val bmp = letterBitmap
+        if (bmp != null && !bmp.isRecycled) {
+            val targetH = bubbleHeightPx * 0.72f
+            val targetW = targetH * (bmp.width.toFloat() / bmp.height.coerceAtLeast(1))
+            val cx = boundsF.centerX()
+            val cy = boundsF.centerY()
+            dstRectF.set(cx - targetW * 0.5f, cy - targetH * 0.5f, cx + targetW * 0.5f, cy + targetH * 0.5f)
+            canvas.drawBitmap(bmp, null, dstRectF, bitmapPaint)
+        } else if (label.isNotEmpty()) {
+            val fm = textPaint.fontMetrics
+            val baseline = boundsF.centerY() - (fm.ascent + fm.descent) * 0.5f
+            canvas.drawText(label, boundsF.centerX(), baseline, textPaint)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) {
+        fillPaint.alpha = alpha
+        textPaint.alpha = alpha
+        bitmapPaint.alpha = alpha
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        fillPaint.colorFilter = colorFilter
+        textPaint.colorFilter = colorFilter
+        bitmapPaint.colorFilter = colorFilter
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
 @Composable
 internal fun JiancaiSharedPreviewOverlay(
     controller: JiancaiSharedPreviewController,
 ) {
-    val st = controller.swipeState
-    val hasMenu = st.isLongPress && st.longPressItems.isNotEmpty()
-    val hasSwipe = st.isSwiping && !st.swipeText.isNullOrEmpty()
-    val hasPress = controller.showPressBubble && st.isPressed && !st.pressedText.isNullOrEmpty()
-    if (!hasMenu && !hasSwipe && !hasPress) return
+    val composeView = LocalView.current
+    val rootView = composeView.rootView
+    val context = LocalContext.current
+    val bubbleDrawable = remember(rootView, composeView) {
+        JiancaiPressBubbleDrawable(rootView, composeView, JiancaiAssets.typeface(context))
+    }
+
+    DisposableEffect(rootView, controller, bubbleDrawable) {
+        controller.bubbleDrawable = bubbleDrawable
+        rootView.overlay.add(bubbleDrawable)
+        onDispose {
+            bubbleDrawable.hide()
+            if (controller.bubbleDrawable === bubbleDrawable) {
+                controller.bubbleDrawable = null
+            }
+            rootView.overlay.remove(bubbleDrawable)
+        }
+    }
+
+    Spacer(
+        Modifier.onGloballyPositioned { coordinates ->
+            bubbleDrawable.anchorTo(coordinates.parentLayoutCoordinates ?: coordinates)
+        },
+    )
+
+    // 仅长按多选菜单才进入 Compose Popup，平时打字零重组
+    val st = controller.menuSwipeState ?: return
+    if (!st.isLongPress || st.longPressItems.isEmpty()) return
 
     val density = LocalDensity.current
     val fontFamily = rememberJiancaiFont()
-    val bounds = controller.keyBounds
+    val bounds = controller.menuKeyBounds
     val containerBounds = controller.containerBounds
+    val kbW = containerBounds.width.takeIf { it > 0f } ?: (bounds.width * 10f)
+    val kbLeft = containerBounds.left
+    val keyLeftRel = bounds.left - kbLeft
+    val cells = KeyboardKeyMetrics.longPressTextMenuCells(
+        keyLeft = keyLeftRel,
+        keyWidth = bounds.width.coerceAtLeast(1f),
+        items = st.longPressItems,
+        anchor = st.longPressAnchorIndex,
+        keyboardWidth = kbW,
+        margin = 4f * density.density,
+        dpPx = density.density,
+    )
+    val cellWidthDp = with(density) { cells.cellWidth.toDp() }
+    val gapPx = with(density) { 4.dp.roundToPx() }
+    val marginPx = with(density) { 4.dp.roundToPx() }
 
-    if (hasMenu) {
-        val kbW = containerBounds.width.takeIf { it > 0f } ?: (bounds.width * 10f)
-        val kbLeft = containerBounds.left
-        val keyLeftRel = bounds.left - kbLeft
-        val cells = KeyboardKeyMetrics.longPressTextMenuCells(
-            keyLeft = keyLeftRel,
-            keyWidth = bounds.width.coerceAtLeast(1f),
-            items = st.longPressItems,
-            anchor = st.longPressAnchorIndex,
-            keyboardWidth = kbW,
-            margin = 4f * density.density,
-            dpPx = density.density,
-        )
-        val cellWidthDp = with(density) { cells.cellWidth.toDp() }
-        val gapPx = with(density) { 4.dp.roundToPx() }
-        val marginPx = with(density) { 4.dp.roundToPx() }
-
-        val posProvider = remember(bounds, containerBounds, cells.left, gapPx, marginPx) {
-            object : PopupPositionProvider {
-                override fun calculatePosition(
-                    anchorBounds: IntRect,
-                    windowSize: IntSize,
-                    layoutDirection: LayoutDirection,
-                    popupContentSize: IntSize,
-                ): IntOffset {
-                    val desiredX = anchorBounds.left + cells.left.roundToInt()
-                    val maxX = (anchorBounds.left + kbW.roundToInt() - popupContentSize.width - marginPx)
-                        .coerceAtMost(windowSize.width - popupContentSize.width - marginPx)
-                        .coerceAtLeast(marginPx)
-                    val clampedX = desiredX.coerceIn(marginPx, maxX)
-                    val desiredY = anchorBounds.top + (bounds.top - containerBounds.top).roundToInt() -
-                        popupContentSize.height - gapPx
-                    val clampedY = desiredY.coerceAtLeast(marginPx)
-                    return IntOffset(clampedX, clampedY)
-                }
+    val posProvider = remember(bounds, containerBounds, cells.left, gapPx, marginPx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val desiredX = anchorBounds.left + cells.left.roundToInt()
+                val maxX = (anchorBounds.left + kbW.roundToInt() - popupContentSize.width - marginPx)
+                    .coerceAtMost(windowSize.width - popupContentSize.width - marginPx)
+                    .coerceAtLeast(marginPx)
+                val clampedX = desiredX.coerceIn(marginPx, maxX)
+                val desiredY = anchorBounds.top + (bounds.top - containerBounds.top).roundToInt() -
+                    popupContentSize.height - gapPx
+                val clampedY = desiredY.coerceAtLeast(marginPx)
+                return IntOffset(clampedX, clampedY)
             }
         }
+    }
 
-        Popup(
-            popupPositionProvider = posProvider,
-            properties = PopupProperties(focusable = false, clippingEnabled = false),
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF242424))
-                    .border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-            ) {
-                st.longPressItems.forEachIndexed { index, item ->
-                    val selected = index == st.selectedLongPressIndex
-                    Box(
-                        modifier = Modifier
-                            .width(cellWidthDp)
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (selected) JiancaiTokens.KeyPressedBg else Color.Transparent),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = item,
-                            color = if (selected) JiancaiTokens.TextPressed else JiancaiTokens.TextPrimary,
-                            fontSize = 18.sp,
-                            fontFamily = fontFamily,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
-    } else {
-        val centerX = (bounds.left + bounds.right) * 0.5f - containerBounds.left
-        val bubbleHeightPx = with(density) { 46.dp.toPx() }
-        val rawTopY = bounds.top - containerBounds.top - bubbleHeightPx - with(density) { 6.dp.toPx() }
-        val label = if (hasSwipe) st.swipeText.orEmpty() else st.pressedText.orEmpty()
-        if (label.isEmpty()) return
-        val boxW = bounds.width.coerceAtLeast(with(density) { 42.dp.toPx() })
-        val clampedX = (centerX - boxW * 0.5f)
-            .coerceIn(2f, (containerBounds.width - boxW - 2f).coerceAtLeast(2f))
-            .roundToInt()
-        val insideY = rawTopY.coerceAtLeast(with(density) { (-40).dp.toPx() }).roundToInt()
-        val widthDp = with(density) { boxW.toDp() }
-        Box(
+    Popup(
+        popupPositionProvider = posProvider,
+        properties = PopupProperties(focusable = false, clippingEnabled = false),
+    ) {
+        Row(
             modifier = Modifier
-                .offset { IntOffset(clampedX, insideY) }
-                .size(width = widthDp, height = 46.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(JiancaiTokens.PressedKeyBrush),
-            contentAlignment = Alignment.Center,
+                .background(Color(0xFF242424))
+                .border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(8.dp))
+                .padding(horizontal = 4.dp, vertical = 4.dp),
         ) {
-            Text(
-                text = label,
-                color = JiancaiTokens.TextPressed,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = fontFamily,
-                maxLines = 1,
-            )
+            st.longPressItems.forEachIndexed { index, item ->
+                val selected = index == st.selectedLongPressIndex
+                Box(
+                    modifier = Modifier
+                        .width(cellWidthDp)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (selected) JiancaiTokens.KeyPressedBg else Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = item,
+                        color = if (selected) JiancaiTokens.TextPressed else JiancaiTokens.TextPrimary,
+                        fontSize = 18.sp,
+                        fontFamily = fontFamily,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }
 
 /**
  * 简彩标准键帽容器：
- * - 使用 Box 叠放角标与居中主字母，矮横屏下字母永远居中且不被上下裁剪；
- * - 按压高亮仅在 drawBehind 绘制阶段读取 ownPressedState，按下/松手零重组；
- * - 长按菜单使用 KeyboardKeyMetrics 与真实 keyWidth，防越界且滑动顺滑逐格切换。
+ * - 支持百度原版字母图集（en26d_n / en26dd_n）在 drawBehind 绘制阶段随按压状态无缝切换，零重组且100%还原原皮肤字体与字号比例；
+ * - 使用 Box 叠放角标与居中主字母，横屏矮键盘下字母居中不裁切；
+ * - Bounds 使用非 State 容器记录，杜绝布局后二次重组。
  */
 @Composable
 internal fun JiancaiKeyCap(
     modifier: Modifier = Modifier,
     centerLabel: String = "",
+    letterTileChar: Char? = null,
+    letterTileHeight: Dp = 30.dp,
     centerIconName: String? = null,
     centerIconHeight: Dp = 20.dp,
     centerTextColor: Color = JiancaiTokens.TextPrimary,
@@ -371,14 +616,21 @@ internal fun JiancaiKeyCap(
     longPressTimeoutMillis: Long? = null,
     showHints: Boolean = true,
 ) {
+    val context = LocalContext.current
     val view = LocalView.current
     val sharedPreview = LocalJiancaiPreview.current
     val fontFamily = rememberJiancaiFont()
     val iconBitmap = rememberJiancaiIcon(centerIconName)
+    val normalTile = remember(letterTileChar) {
+        letterTileChar?.let { JiancaiAssets.letterTile(context, it, pressed = false) }
+    }
+    val pressedTile = remember(letterTileChar) {
+        letterTileChar?.let { JiancaiAssets.letterTile(context, it, pressed = true) }
+    }
     val density = LocalDensity.current
 
     val ownPressedState = remember { mutableStateOf(false) }
-    var keyBounds by remember { mutableStateOf(Rect.Zero) }
+    val boundsHolder = remember { KeyBoundsHolder() }
 
     val keyActions = KeyGestureActions(
         text = centerLabel,
@@ -393,8 +645,9 @@ internal fun JiancaiKeyCap(
             onRelease?.invoke()
         },
         onPreview = { st ->
-            sharedPreview?.update(st, keyBounds, enablePressBubble = showPressBubble)
-            onPreviewBubble?.invoke(st, keyBounds)
+            val bounds = boundsHolder.rect
+            sharedPreview?.update(st, bounds, enablePressBubble = showPressBubble, context = context)
+            onPreviewBubble?.invoke(st, bounds)
         },
         upText = upText,
         downText = downText,
@@ -407,14 +660,15 @@ internal fun JiancaiKeyCap(
         horizontalThresholdDp = JiancaiTokens.SWIPE_HORIZONTAL_DP,
         verticalThresholdDp = JiancaiTokens.SWIPE_VERTICAL_DP,
         reserveHorizontalSwipe = onLeft != null || onRight != null,
-        keyWidth = keyBounds.width.coerceAtLeast(1f),
+        keyWidth = boundsHolder.rect.width.coerceAtLeast(1f),
         longPressItems = longPressItems,
         longPressCenterItems = longPressCenterItems,
         longPressTextMenu = { rawItems, nearFirst, fixedOrder ->
+            val bounds = boundsHolder.rect
             val container = sharedPreview?.containerBounds ?: Rect.Zero
-            val kbW = container.width.takeIf { it > 0f } ?: (keyBounds.width * 10f).coerceAtLeast(1f)
+            val kbW = container.width.takeIf { it > 0f } ?: (bounds.width * 10f).coerceAtLeast(1f)
             val kbLeft = container.left
-            val keyCenterRel = ((keyBounds.left + keyBounds.right) * 0.5f) - kbLeft
+            val keyCenterRel = ((bounds.left + bounds.right) * 0.5f) - kbLeft
             val (ordered, anchor) = KeyboardKeyMetrics.longPressMenuOrder(
                 items = rawItems,
                 nearFirst = nearFirst,
@@ -423,8 +677,8 @@ internal fun JiancaiKeyCap(
                 keyboardWidth = kbW,
             )
             val cells = KeyboardKeyMetrics.longPressTextMenuCells(
-                keyLeft = keyBounds.left - kbLeft,
-                keyWidth = keyBounds.width.coerceAtLeast(1f),
+                keyLeft = bounds.left - kbLeft,
+                keyWidth = bounds.width.coerceAtLeast(1f),
                 items = ordered,
                 anchor = anchor,
                 keyboardWidth = kbW,
@@ -449,12 +703,14 @@ internal fun JiancaiKeyCap(
 
     val cornerPx = with(density) { cornerRadius.toPx() }
     val shadowOffsetPx = with(density) { 1.5.dp.toPx() }
+    val tileHeightPx = with(density) { letterTileHeight.toPx() }
     val baseBrush = if (isSpecialKey) JiancaiTokens.SpecialKeyBrush else JiancaiTokens.NormalKeyBrush
+    val clipShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .onGloballyPositioned { keyBounds = it.boundsInRoot() }
+            .onGloballyPositioned { boundsHolder.rect = it.boundsInRoot() }
             .pointerInput(reserveDragForGlide) {
                 detectExclusiveKeyGestures(reserveDragForGlide = reserveDragForGlide) { currentActions }
             }
@@ -472,8 +728,21 @@ internal fun JiancaiKeyCap(
                     size = size,
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
                 )
+                val tile = if (active) (pressedTile ?: normalTile) else normalTile
+                if (tile != null) {
+                    val dstH = tileHeightPx.roundToInt().coerceIn(1, size.height.roundToInt().coerceAtLeast(1))
+                    val dstW = (dstH * (tile.width.toFloat() / tile.height.coerceAtLeast(1))).roundToInt().coerceAtLeast(1)
+                    val dstX = ((size.width - dstW) * 0.5f).roundToInt()
+                    val dstY = ((size.height - dstH) * 0.5f).roundToInt()
+                    drawImage(
+                        image = tile,
+                        dstOffset = IntOffset(dstX, dstY),
+                        dstSize = IntSize(dstW, dstH),
+                        filterQuality = FilterQuality.Medium,
+                    )
+                }
             }
-            .clip(RoundedCornerShape(cornerRadius)),
+            .clip(clipShape),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -495,28 +764,30 @@ internal fun JiancaiKeyCap(
                 )
             }
 
-            Box(
-                modifier = Modifier.align(Alignment.Center),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (iconBitmap != null) {
-                    Image(
-                        bitmap = iconBitmap,
-                        contentDescription = centerLabel.ifEmpty { centerIconName },
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.height(centerIconHeight),
-                    )
-                } else if (centerLabel.isNotEmpty()) {
-                    Text(
-                        text = centerLabel,
-                        color = if (isHighlighted) JiancaiTokens.TextPressed else centerTextColor,
-                        fontSize = centerFontSize,
-                        fontWeight = centerFontWeight,
-                        fontFamily = fontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Visible,
-                        textAlign = TextAlign.Center,
-                    )
+            if (normalTile == null) {
+                Box(
+                    modifier = Modifier.align(Alignment.Center),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (iconBitmap != null) {
+                        Image(
+                            bitmap = iconBitmap,
+                            contentDescription = centerLabel.ifEmpty { centerIconName },
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.height(centerIconHeight),
+                        )
+                    } else if (centerLabel.isNotEmpty()) {
+                        Text(
+                            text = centerLabel,
+                            color = if (isHighlighted) JiancaiTokens.TextPressed else centerTextColor,
+                            fontSize = centerFontSize,
+                            fontWeight = centerFontWeight,
+                            fontFamily = fontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Visible,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
 
