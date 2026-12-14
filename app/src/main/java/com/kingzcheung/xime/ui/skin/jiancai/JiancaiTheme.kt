@@ -53,7 +53,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -278,10 +278,16 @@ internal class JiancaiSharedPreviewController {
     var menuKeyBounds by mutableStateOf(Rect.Zero)
         private set
 
+    private var lastShownOwner: Rect? = null
+    private var lastShownLabel: String? = null
+    private var lastShownIsLetterTile: Boolean = false
+
     fun update(state: SwipeState, bounds: Rect, enablePressBubble: Boolean, context: Context) {
         val hasMenu = state.isLongPress && state.longPressItems.isNotEmpty()
         if (hasMenu) {
             bubbleDrawable?.hide()
+            lastShownOwner = null
+            lastShownLabel = null
             menuSwipeState = state
             menuKeyBounds = bounds
             return
@@ -293,7 +299,14 @@ internal class JiancaiSharedPreviewController {
         val hasPress = enablePressBubble && state.isPressed && !state.pressedText.isNullOrEmpty()
         if (hasSwipe || hasPress) {
             val label = if (hasSwipe) state.swipeText.orEmpty() else state.pressedText.orEmpty()
-            val letterTile = if (!hasSwipe && label.length == 1) {
+            val isLetterTile = !hasSwipe && label.length == 1
+            if (lastShownOwner == bounds && lastShownLabel == label && lastShownIsLetterTile == isLetterTile) {
+                return
+            }
+            lastShownOwner = bounds
+            lastShownLabel = label
+            lastShownIsLetterTile = isLetterTile
+            val letterTile = if (isLetterTile) {
                 JiancaiAssets.letterPressedBitmap(context, label[0])
             } else null
             bubbleDrawable?.show(
@@ -303,11 +316,19 @@ internal class JiancaiSharedPreviewController {
                 containerBounds = containerBounds,
             )
         } else {
+            if (lastShownOwner == bounds) {
+                lastShownOwner = null
+                lastShownLabel = null
+            }
             bubbleDrawable?.hideIfOwner(bounds)
         }
     }
 
     fun clearIfOwner(bounds: Rect) {
+        if (lastShownOwner == bounds) {
+            lastShownOwner = null
+            lastShownLabel = null
+        }
         bubbleDrawable?.hideIfOwner(bounds)
         if (menuSwipeState != null && menuKeyBounds == bounds) {
             menuSwipeState = null
@@ -315,6 +336,8 @@ internal class JiancaiSharedPreviewController {
     }
 
     fun clear() {
+        lastShownOwner = null
+        lastShownLabel = null
         bubbleDrawable?.hide()
         if (menuSwipeState != null) {
             menuSwipeState = null
@@ -516,7 +539,7 @@ internal fun JiancaiSharedPreviewOverlay(
     }
 
     Spacer(
-        Modifier.onGloballyPositioned { coordinates ->
+        Modifier.onPlaced { coordinates ->
             bubbleDrawable.anchorTo(coordinates.parentLayoutCoordinates ?: coordinates)
         },
     )
@@ -744,7 +767,7 @@ internal fun JiancaiKeyCap(
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .onGloballyPositioned { boundsHolder.rect = it.boundsInRoot() }
+            .onPlaced { boundsHolder.rect = it.boundsInRoot() }
             .pointerInput(reserveDragForGlide) {
                 detectExclusiveKeyGestures(reserveDragForGlide = reserveDragForGlide) { currentActions }
             }

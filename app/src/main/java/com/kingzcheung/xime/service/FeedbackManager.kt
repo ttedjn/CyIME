@@ -2,9 +2,12 @@ package com.kingzcheung.xime.service
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.database.ContentObserver
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -61,6 +64,11 @@ class FeedbackManager(private val context: Context) {
     }
 
     private var hasAmplitudeControl = false
+    private val hasVibratorCached: Boolean by lazy { vibrator.hasVibrator() }
+    @Volatile private var cachedSystemHapticEnabled = true
+    private var hapticObserver: ContentObserver? = null
+    private val supportedPrimitives = HashMap<Int, Boolean>(4)
+    private val supportedEffects = HashMap<Int, Boolean>(4)
 
     private val vendor = AndroidPlatform.vendor
 
@@ -243,7 +251,22 @@ class FeedbackManager(private val context: Context) {
     private var prefsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     fun initialize() {
+        hasVibratorCached
         hasAmplitudeControl = vibrator.hasAmplitudeControl()
+        cachedSystemHapticEnabled = readSystemHapticEnabled()
+        runCatching {
+            val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    cachedSystemHapticEnabled = readSystemHapticEnabled()
+                }
+            }
+            context.contentResolver.registerContentObserver(
+                Settings.System.getUriFor(Settings.System.HAPTIC_FEEDBACK_ENABLED),
+                false,
+                observer,
+            )
+            hapticObserver = observer
+        }
         if (AndroidPlatform.hapticQuery) {
             android.util.Log.i(
                 "FeedbackManager",
@@ -267,6 +290,10 @@ class FeedbackManager(private val context: Context) {
     }
 
     fun release() {
+        hapticObserver?.let { observer ->
+            runCatching { context.contentResolver.unregisterContentObserver(observer) }
+        }
+        hapticObserver = null
         prefsListener?.let {
             SettingsPreferences.getPrefsPublic(context).unregisterOnSharedPreferenceChangeListener(it)
         }
@@ -455,7 +482,7 @@ class FeedbackManager(private val context: Context) {
         // 普通转子马达（如 Tab S8）：系统 KEYBOARD_TAP 只给 20 ms，马达还没转起来就停了，几乎感觉不到；
         // 改用与三星系统界面相同量级的短震（按键 45 ms、光标/抬起 30 ms、长按 70 ms）。
         // 其他厂商能调振幅的马达（自定义了振幅，或系统触感关着时的「启用」）只给十几毫秒，避免线性马达嗡嗡响。
-        if (duration == 0L && (AndroidPlatform.hapticQuery || bypassPrimitives) && vibrator.hasVibrator()) {
+        if (duration == 0L && (AndroidPlatform.hapticQuery || bypassPrimitives) && hasVibratorCached) {
             val amp = if (hasAmplitudeControl && amplitude != 0) amplitude else VibrationEffect.DEFAULT_AMPLITUDE
             vibrateTouch(VibrationEffect.createOneShot(fallbackPulseMs(samsungTuned, hasAmplitudeControl, longPress, light), amp))
             return
@@ -469,10 +496,24 @@ class FeedbackManager(private val context: Context) {
         }
     }
 
-    private fun systemHapticEnabled(): Boolean = try {
+    private fun readSystemHapticEnabled(): Boolean = try {
         Settings.System.getInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 1
     } catch (_: Exception) {
         true
+    }
+
+    private fun systemHapticEnabled(): Boolean = cachedSystemHapticEnabled
+
+    private fun isPrimitiveSupported(primitive: Int): Boolean {
+        if (bypassPrimitives || !AndroidPlatform.hapticQuery) return false
+        return supportedPrimitives.getOrPut(primitive) { vibrator.areAllPrimitivesSupported(primitive) }
+    }
+
+    private fun isPredefinedEffectSupported(effect: Int): Boolean {
+        if (bypassPrimitives || !AndroidPlatform.hapticQuery) return false
+        return supportedEffects.getOrPut(effect) {
+            vibrator.areAllEffectsSupported(effect) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES
+        }
     }
 
     private fun systemHapticFlags(): Int {
@@ -524,8 +565,7 @@ class FeedbackManager(private val context: Context) {
 
     /** 设备支持组合原语（线性马达）时按原语震动；振幅 0 用 [defaultScale]。不支持或厂商跳过时返回 false 交给脉冲路径。 */
     private fun vibratePrimitive(primitive: Int, amplitude: Int, defaultScale: Float = 1f): Boolean {
-        if (bypassPrimitives || !AndroidPlatform.hapticQuery) return false
-        if (!vibrator.areAllPrimitivesSupported(primitive)) return false
+        if (!isPrimitiveSupported(primitive)) return false
         val scale = if (amplitude != 0) (amplitude / 255f).coerceIn(0.05f, 1f) else defaultScale
         vibrateTouch(VibrationEffect.startComposition().addPrimitive(primitive, scale).compose())
         return true
@@ -533,8 +573,7 @@ class FeedbackManager(private val context: Context) {
 
     /** 不支持原语但马达确认支持预设效果（tick/click）时使用；状态未知或厂商跳过时不用。 */
     private fun vibratePredefined(effect: Int): Boolean {
-        if (bypassPrimitives || !AndroidPlatform.hapticQuery) return false
-        if (vibrator.areAllEffectsSupported(effect) != Vibrator.VIBRATION_EFFECT_SUPPORT_YES) return false
+        if (!isPredefinedEffectSupported(effect)) return false
         vibrateTouch(VibrationEffect.createPredefined(effect))
         return true
     }
@@ -555,7 +594,7 @@ class FeedbackManager(private val context: Context) {
 
     fun performVibration() {
         if (hapticMode == HapticMode.Disabled) return
-        if (!vibrator.hasVibrator()) return
+        if (!hasVibratorCached) return
         val custom = hapticMode == HapticMode.Enabled
         val pressAmp = if (custom) pressAmplitude else 0
         if (vibratePrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, pressAmp)) return

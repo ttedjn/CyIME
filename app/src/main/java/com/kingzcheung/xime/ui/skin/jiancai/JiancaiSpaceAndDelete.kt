@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kingzcheung.xime.keyboard.RepeatInput
 import com.kingzcheung.xime.ui.keyboard.KeyPressOrder
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
 import kotlinx.coroutines.delay
@@ -267,7 +268,6 @@ internal fun JiancaiDeleteKey(
     visualPadding: PaddingValues = JiancaiTokens.KeyPadding,
 ) {
     val density = LocalDensity.current
-    val view = LocalView.current
     val prefs = LocalKeyboardInputPreferences.current
     val repeatIntervalMs = prefs.deleteRepeatSpeed.intervalMs.coerceAtLeast(35L)
     val iconBitmap = rememberJiancaiIcon("backspace")
@@ -302,15 +302,28 @@ internal fun JiancaiDeleteKey(
 
                     var moved = false
                     var repeating = false
+                    var settled = false
                     var swipeDir = 0 // 0=none, 1=left, 2=up, 3=down
+                    val repeat = RepeatInput()
+                    lateinit var repeatJob: kotlinx.coroutines.Job
+                    val pressOrder = KeyPressOrder.begin {
+                        if (!settled && !repeating && !moved && swipeDir == 0) {
+                            settled = true
+                            repeat.stop()
+                            repeatJob.cancel()
+                            currentDelete()
+                            pressedState.value = false
+                        }
+                    }
 
-                    val repeatJob = scope.launch {
+                    repeatJob = scope.launch {
                         delay(340L)
-                        if (!moved && swipeDir == 0) {
+                        if (!settled && !moved && swipeDir == 0) {
                             repeating = true
-                            view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                            while (true) {
-                                currentDelete()
+                            KeyPressOrder.settleOlderThan(pressOrder)
+                            while (repeat.isActive) {
+                                currentPress?.invoke()
+                                repeat.dispatch(currentDelete)
                                 delay(repeatIntervalMs)
                             }
                         }
@@ -320,9 +333,15 @@ internal fun JiancaiDeleteKey(
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (settled) {
+                                change.consume()
+                                if (!change.pressed) break
+                                continue
+                            }
                             if (!change.pressed) {
                                 change.consume()
                                 if (!repeating) {
+                                    KeyPressOrder.settleOlderThan(pressOrder)
                                     when (swipeDir) {
                                         1 -> currentLeft?.invoke()
                                         2 -> currentUp?.invoke()
@@ -336,6 +355,7 @@ internal fun JiancaiDeleteKey(
                             val dy = change.position.y - down.position.y
                             if (!moved && (abs(dx) > slopPx || abs(dy) > slopPx)) {
                                 moved = true
+                                repeat.stop()
                                 repeatJob.cancel()
                             }
                             if (!repeating && moved) {
@@ -349,7 +369,9 @@ internal fun JiancaiDeleteKey(
                             }
                         }
                     } finally {
+                        repeat.stop()
                         repeatJob.cancel()
+                        KeyPressOrder.end(pressOrder)
                         pressedState.value = false
                         currentRelease?.invoke()
                     }

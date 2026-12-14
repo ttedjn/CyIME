@@ -103,9 +103,19 @@ jobs:
       - name: Build Debug APKs
         run: ./gradlew :app:assembleDebug --no-daemon
 
+      - name: Build Release APKs (R8 Optimized)
+        run: ./gradlew :app:assembleRelease -x prepareOfflineTranslateLibraries --no-daemon
+
       - name: Upload Jiancai Skin Debug APKs
         uses: actions/upload-artifact@v7
         with:
           name: cyime-jiancai-debug-apks
           path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Upload Jiancai Skin Release APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: cyime-jiancai-release-apks
+          path: app/build/outputs/apk/release/*.apk
           retention-days: 14

@@ -24,12 +24,14 @@ import androidx.compose.material.icons.outlined.KeyboardHide
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,120 +44,184 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import com.kingzcheung.xime.service.CandidateState
-import com.kingzcheung.xime.ui.keyboard.LocalKeyboardCardTopCorner
-import com.kingzcheung.xime.ui.keyboard.PreeditTabCornerFill
-import kotlinx.coroutines.delay
 
-private const val JIANCAI_PREEDIT_WINDOW_KEEP_MS = 5_000L
-
-private val PreeditCapsuleShape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
 private val CandidateItemShape = RoundedCornerShape(6.dp)
 
-private val PreeditPopupShownProps = PopupProperties(
-    flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-        WindowManager.LayoutParams.FLAG_IGNORE_CHEEK_PRESSES or
-        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-    dismissOnBackPress = false,
-    dismissOnClickOutside = false,
-)
-
-private val PreeditPopupHiddenProps = PopupProperties(
-    flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-        WindowManager.LayoutParams.FLAG_IGNORE_CHEEK_PRESSES or
-        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-    dismissOnBackPress = false,
-    dismissOnClickOutside = false,
-)
-
 /**
- * 独立托管的悬浮拼音胶囊窗口：
- * - 外层固定 `280dp x (28dp + cardTopCorner)` 透明槽位，连打时不改 Android Popup 窗口宽高（0 次 WindowManager.updateViewLayout）；
- * - 去掉底边线并用 PreeditTabCornerFill 填平候选栏左上角的卡片圆角缺口，使拼音条与候选词栏严丝合缝连成一体；
- * - 提交上屏后保留 5 秒复用窗口（连词切换 0 次建拆窗口卡顿）。
+ * 独立托管的悬浮拼音胶囊窗口（原生轻量 View + PopupWindow）：
+ * - 不在第二窗口启动 Compose Recomposer / TextLayout，打字与删除每次只刷新单行 TextView 文本；
+ * - 工具栏顶部已永久直角，无需再补角，与候选词栏严丝合缝连成一体；
+ * - 固定单实例 PopupWindow 随宿主生命周期释放，空闲时自动 dismiss 避免遮挡上方触摸。
  */
 @Composable
 internal fun JiancaiPreeditPopup(
     preedit: String,
     onClick: () -> Unit,
 ) {
-    val showPreedit = preedit.isNotEmpty()
-    var preeditWindowOpen by remember { mutableStateOf(false) }
-    if (showPreedit) {
-        SideEffect { preeditWindowOpen = true }
-    } else if (preeditWindowOpen) {
-        LaunchedEffect(Unit) {
-            delay(JIANCAI_PREEDIT_WINDOW_KEEP_MS)
-            preeditWindowOpen = false
-        }
-    }
-    if (!showPreedit && !preeditWindowOpen) return
-
+    val context = LocalContext.current
     val density = LocalDensity.current
-    val fontFamily = rememberJiancaiFont()
-    val cardTopCorner = LocalKeyboardCardTopCorner.current
-    val yPx = remember(density) { with(density) { (-28).dp.roundToPx() } }
+    val hostView = LocalView.current
+    val currentOnClick by rememberUpdatedState(onClick)
+    val showPreedit = preedit.isNotEmpty()
+    val tabHeightPx = remember(density) { with(density) { 28.dp.roundToPx() } }
 
-    Popup(
-        alignment = Alignment.TopStart,
-        offset = IntOffset(0, yPx),
-        properties = if (showPreedit) PreeditPopupShownProps else PreeditPopupHiddenProps,
-    ) {
-        Box(
-            modifier = Modifier
-                .width(280.dp)
-                .height(28.dp + cardTopCorner),
-            contentAlignment = Alignment.TopStart,
-        ) {
-            if (!showPreedit) {
-                Spacer(
-                    Modifier
-                        .size(1.dp)
-                        .alpha(0f)
-                        .clearAndSetSemantics {},
-                )
-            } else {
-                Column(horizontalAlignment = Alignment.Start) {
-                    Row(
-                        modifier = Modifier
-                            .height(28.dp)
-                            .clip(PreeditCapsuleShape)
-                            .background(JiancaiTokens.PanelBg)
-                            .clickable(onClick = onClick)
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Text(
-                            text = preedit,
-                            color = JiancaiTokens.TextPressed,
-                            fontSize = 15.sp,
-                            fontFamily = fontFamily,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 240.dp),
-                        )
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = "编辑拼音",
-                            tint = JiancaiTokens.HintText,
-                            modifier = Modifier.size(13.dp),
-                        )
-                    }
-                    if (cardTopCorner > 0.dp) {
-                        PreeditTabCornerFill(
-                            radius = cardTopCorner,
-                            color = JiancaiTokens.PanelBg,
-                            mirrored = false,
-                        )
-                    }
-                }
+    class PreeditPopupHolder(
+        val popup: PopupWindow,
+        val scrollView: HorizontalScrollView,
+        val textView: TextView,
+        var anchorX: Int = 0,
+        var anchorY: Int = 0,
+        var hasAnchor: Boolean = false,
+    )
+
+    val holder = remember(context, tabHeightPx) {
+        val dp = density.density
+        val cornerPx = 6f * dp
+        val padH = (10f * dp).toInt()
+        val gapPx = (5f * dp).toInt()
+        val maxTextPx = (240f * dp).toInt()
+        val bg = GradientDrawable().apply {
+            setColor(JiancaiTokens.PanelBg.toArgb())
+            cornerRadii = floatArrayOf(cornerPx, cornerPx, cornerPx, cornerPx, 0f, 0f, 0f, 0f)
+        }
+        val textView = TextView(context).apply {
+            setTextColor(JiancaiTokens.TextPressed.toArgb())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = JiancaiAssets.typeface(context)
+            maxLines = 1
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            maxWidth = maxTextPx
+            includeFontPadding = false
+        }
+        val scrollView = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(
+                textView,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
+        val editIcon = ImageView(context).apply {
+            setImageResource(android.R.drawable.ic_menu_edit)
+            setColorFilter(JiancaiTokens.HintText.toArgb())
+            val iconSize = (13f * dp).toInt()
+            layoutParams = LinearLayout.LayoutParams(iconSize, iconSize).apply {
+                leftMargin = gapPx
+            }
+        }
+        val pill = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = bg
+            setPadding(padH, 0, padH, 0)
+            setOnClickListener { currentOnClick() }
+            addView(
+                scrollView,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            addView(editIcon)
+        }
+        val popup = PopupWindow(
+            pill,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            tabHeightPx,
+            false,
+        ).apply {
+            setBackgroundDrawable(null)
+            isTouchable = true
+            isFocusable = false
+            isOutsideTouchable = false
+            isClippingEnabled = false
+            isAttachedInDecor = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                setIsLaidOutInScreen(true)
+            }
+            animationStyle = 0
+        }
+        PreeditPopupHolder(popup, scrollView, textView)
+    }
+
+    DisposableEffect(holder) {
+        onDispose {
+            runCatching {
+                if (holder.popup.isShowing) holder.popup.dismiss()
             }
         }
     }
+
+    fun syncPopup() {
+        if (!showPreedit) {
+            if (holder.popup.isShowing) {
+                runCatching { holder.popup.dismiss() }
+            }
+            return
+        }
+        if (holder.textView.text != preedit) {
+            holder.textView.text = preedit
+            holder.scrollView.post {
+                val child = holder.scrollView.getChildAt(0)
+                if (child != null && child.width > holder.scrollView.width) {
+                    holder.scrollView.scrollTo(child.width - holder.scrollView.width, 0)
+                }
+            }
+        }
+        if (!holder.hasAnchor || hostView.windowToken == null || !hostView.isAttachedToWindow) return
+        val targetX = holder.anchorX
+        val targetY = holder.anchorY - tabHeightPx
+        runCatching {
+            if (!holder.popup.isShowing) {
+                holder.popup.showAtLocation(hostView, Gravity.NO_GRAVITY, targetX, targetY)
+            }
+        }
+    }
+
+    Spacer(
+        modifier = Modifier
+            .size(0.dp)
+            .onPlaced { coords ->
+                val pos = coords.positionOnScreen()
+                val nextX = pos.x.toInt()
+                val nextY = pos.y.toInt()
+                val moved = !holder.hasAnchor || holder.anchorX != nextX || holder.anchorY != nextY
+                holder.anchorX = nextX
+                holder.anchorY = nextY
+                holder.hasAnchor = true
+                if (showPreedit && moved && holder.popup.isShowing && hostView.windowToken != null) {
+                    runCatching {
+                        holder.popup.update(nextX, nextY - tabHeightPx, -1, -1)
+                    }
+                } else {
+                    syncPopup()
+                }
+            },
+    )
+
+    SideEffect { syncPopup() }
 }
 
 /**

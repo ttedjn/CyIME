@@ -188,11 +188,12 @@ internal fun FloatingKeyboardContainer(
      * 或卡片里让开挖孔，另一边贴到屏幕边：两半离屏幕边一远一近，左右手按键位置不对称（12-04 B 站评论截图）。
      */
     symmetricSides: Boolean = false,
+    forceFlatTop: Boolean = false,
     keyboardContent: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
     val footerDp = LocalConfiguration.current.floatingFooterHeightDp
-    val roundedTop = rememberRoundedKeyboardTop()
+    val roundedTop = !forceFlatTop && rememberRoundedKeyboardTop()
     val roundedBottom = rememberRoundedKeyboardBottom()
     val fixedCardShape = keyboardPanelShape(false, roundedBottom, roundedTop)
     val fixedTopCorner = if (roundedTop) FloatingKeyboardCardCorner else 0.dp
@@ -612,7 +613,7 @@ internal fun FloatingKeyboardContainer(
                     rotationZ = previewRotationState?.value ?: restingRotation
                 }
                 .splitJoinCard(splitJoin)
-                .clip(FloatingKeyboardCardShape)
+                .clip(if (forceFlatTop) FixedKeyboardBottomRoundedShape else FloatingKeyboardCardShape)
                 // 边框和长按进度画在透明度图层外面：键盘调得再透明，进度也看得清。
                 .floatingLockOutline(geometryLocked, lockSweep, highlightColor, lockNudge)
                 .graphicsLayer {
@@ -636,6 +637,7 @@ internal fun FloatingKeyboardContainer(
                         LocalFloatingKeyboardRotation provides restingRotation,
                         LocalKeyDragSpace provides dragSpace,
                         LocalFloatingKeyCapInset provides capInset,
+                        LocalKeyboardCardTopCorner provides (if (forceFlatTop) 0.dp else FloatingKeyboardCardCorner),
                     ) {
                         // The resize overlay owns input while the card is being measured.
                         if (previewRect != null) keyboardContent()

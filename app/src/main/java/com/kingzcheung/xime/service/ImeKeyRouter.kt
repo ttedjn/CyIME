@@ -1777,7 +1777,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     // character) has nothing to insert there.
                     if (key.length == 1 && key[0].isISOControl() && service.uiState.value.clipboardSearchVisible) return
                     if (key.length == 1) {
-                        val isLetter = key.matches(Regex("[a-zA-Z]"))
+                        val isLetter = key.length == 1 && (key[0] in 'a'..'z' || key[0] in 'A'..'Z')
                         val isChineseMode = !service.uiState.value.isAsciiMode
                         // 微软双拼的分号：打字中和字母一样进 Rime（ing），没在打字时照旧按标点上屏。
                         val semicolonCode = key == ";" && semicolonIsCode()
@@ -2592,7 +2592,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     val pendingEnglish = candState.pendingEnglishText
                     
                     // 非计算器键清除计算器状态
-                    if (!key.matches(Regex("[0-9]")) && key !in listOf("+", "-", "*", "/", ".")) {
+                    val isSingleDigit = key.length == 1 && key[0] in '0'..'9'
+                    val isCalcOp = key.length == 1 && key[0] in "+-*/."
+                    if (!isSingleDigit && !isCalcOp) {
                         if (service.calculatorEngine.isActive() || service.calculatorEngine.getCandidate() != null) {
                             service.calculatorEngine.clear()
                             updateCalculatorCandidates()
@@ -2600,8 +2602,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     }
                     
                     // 计算器模式：追踪数字、运算符和小数点
-                    if (key.matches(Regex("[0-9]")) || key in listOf("+", "-", "*", "/", ".")) {
-                        if (key.matches(Regex("[0-9]")) || key == ".") {
+                    if (isSingleDigit || isCalcOp) {
+                        if (isSingleDigit || key == ".") {
                             service.calculatorEngine.handleDigit(key)
                         } else {
                             service.calculatorEngine.handleOperator(key)
@@ -2630,7 +2632,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     // 字母键不进入此分支（即使 pendingEnglish 非空），需要继续积累编码
                     // 英文模式（isAsciiMode）下非字母键（QWERTY 上滑的数字/符号、数字/符号面板）
                     // 直接上屏，不进入 Rime 引擎与 pendingEnglish 累积（上滑字符即输即上）。
-                    if ((state.isAsciiMode || pendingEnglish.isNotEmpty()) && !key.matches(Regex("[a-zA-Z]"))) {
+                    val isSingleLetter = key.length == 1 && (key[0] in 'a'..'z' || key[0] in 'A'..'Z')
+                    if ((state.isAsciiMode || pendingEnglish.isNotEmpty()) && !isSingleLetter) {
                         val finalKey = key
                         withEditor {
                             // 直接上屏模式：pendingEnglish 对应字符已逐字落盘，只提交增量键值。
@@ -2651,7 +2654,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                                 ?: key.lowercase()[0].code
                         }
                         val mask = if (isShifted && !japaneseCase) KeyEvent.META_SHIFT_ON else 0
-                        val isLetter = key.matches(Regex("[a-zA-Z]"))
+                        val isLetter = key.length == 1 && (key[0] in 'a'..'z' || key[0] in 'A'..'Z')
                         val isShiftedChinese = isShifted && isChinese && isLetter && !japaneseCase
 
                         // 非 ASCII 可打印字符（全角符号/中文标点）：直接上屏，不进入 Rime 引擎。

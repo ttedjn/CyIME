@@ -88,6 +88,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -448,7 +449,7 @@ fun KeyboardView(
         splitKeyboardGap.updateExposed(!(candidatePageExpanded || overlayVisible))
         splitKeyboardGap.updateFilled(inputPreferences.fillBlankAreas)
         splitKeyboardGap.updateFooterHeight(with(resizeControlDensity) { state.bottomRowDp.dp.roundToPx().toFloat() })
-        splitKeyboardGap.updateCorners(splitCornerPx, state.isFloatingMode || splitRoundedTop,
+        splitKeyboardGap.updateCorners(splitCornerPx, state.isFloatingMode || (splitRoundedTop && !jiancaiSkinEnabled),
             state.isFloatingMode || splitRoundedBottom)
     }
     val keyboardLayerOpacity = state.keyboardOpacity
@@ -736,6 +737,7 @@ fun KeyboardView(
         // 分体两半按屏幕对称：挖孔或横屏导航栏只在一边时，另一边也往里让同样多。
         symmetricSides = inputPreferences.splitKeyboardEnabled && !state.handwritingExpanded &&
             splitsFullWidth(state.currentSchemaId, state.isAsciiMode, state.isFloatingMode),
+        forceFlatTop = jiancaiSkinEnabled,
     ) {
         // 候选栏随键盘半速放大：按卡片实际尺寸算，调节尺寸时跟着预览走；剪贴板上拉和搜索时卡片临时变高，不跟。
         val barScaleFrozen = LocalClipboardPanelExpansion.current != null || state.clipboardSearchVisible
@@ -1993,29 +1995,11 @@ fun KeyboardView(
                 )
             }
 
-            if (jiancaiComposingBar) {
-                com.kingzcheung.xime.ui.skin.jiancai.JiancaiTopBar(
-                    session = jiancaiSession,
-                    candidateState = candidateState,
-                    holdingWords = jiancaiHeldWords,
-                    onCandidateSelect = { index ->
-                        val resolved = if (callbacks.isCandidateSnapshotCurrent(cs)) index
-                            else callbacks.candidateMenu.updatedTapIndex(cs, index, false) ?: index
-                        callbacks.onCandidateSelect(resolved)
-                    },
-                    onAssociationSelect = { index ->
-                        callbacks.onAssociationSelect?.invoke(index)
-                    },
-                    modifier = Modifier.fillMaxWidth().drawWithContent {
-                        drawContent()
-                        InputLatencyTrace.finish(candidateState.value.traceEventId, "draw-submitted")
-                    },
-                )
-            } else {
+            val renderNativeCandidateBar: @Composable (Modifier) -> Unit = { slotModifier ->
             CandidateBar(
                 // 写字时手指、手掌、字顶上的点碰到候选栏不算选字（群友 12-07「非常容易误触选字」，见 HandwritingTouchGuard）；
                 // 候选栏上移除旧的笔画绘制手势，笔画辅助统一由键区滑动接管，避免拦截候选栏横向滚动（12-08）。
-                modifier = Modifier.handwritingCandidateGuard(isHandwritingPage || keyboardInk != null || strokeDrawing)
+                modifier = slotModifier.handwritingCandidateGuard(isHandwritingPage || keyboardInk != null || strokeDrawing)
                     .then(if (holdingBar) Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
@@ -2296,6 +2280,38 @@ fun KeyboardView(
                     openPreeditEditor()
                 }) else null,
             )
+            }
+            if (jiancaiSkinEnabled) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    renderNativeCandidateBar(
+                        if (jiancaiComposingBar) {
+                            Modifier.layout { _, _ -> layout(0, 0) {} }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    if (jiancaiComposingBar) {
+                        com.kingzcheung.xime.ui.skin.jiancai.JiancaiTopBar(
+                            session = jiancaiSession,
+                            candidateState = candidateState,
+                            holdingWords = jiancaiHeldWords,
+                            onCandidateSelect = { index ->
+                                val resolved = if (callbacks.isCandidateSnapshotCurrent(cs)) index
+                                    else callbacks.candidateMenu.updatedTapIndex(cs, index, false) ?: index
+                                callbacks.onCandidateSelect(resolved)
+                            },
+                            onAssociationSelect = { index ->
+                                callbacks.onAssociationSelect?.invoke(index)
+                            },
+                            modifier = Modifier.fillMaxWidth().drawWithContent {
+                                drawContent()
+                                InputLatencyTrace.finish(candidateState.value.traceEventId, "draw-submitted")
+                            },
+                        )
+                    }
+                }
+            } else {
+                renderNativeCandidateBar(Modifier)
             }
             }
             }
