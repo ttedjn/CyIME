@@ -149,11 +149,30 @@ internal class JiancaiActionBridge(
         callbacks.onHandwritingToggle?.invoke()
     }
 
-    /** F72: 语音输入开关 */
+    /** F72: 语音输入开关（工具栏点击用） */
     fun toggleVoice() {
         onOpenOverlay(JiancaiOverlay.NONE)
         callbacks.onCommitCandidateBeforeModeChange?.invoke()
         callbacks.onVoiceStickyToggle?.invoke()
+    }
+
+    /** 长按空格开始按住说话；若本次成功拉起语音返回 true，松手时自动结束或取消语音工具栏。 */
+    fun beginVoiceHold(): Boolean {
+        onOpenOverlay(JiancaiOverlay.NONE)
+        val wasVoiceActive = uiStateProvider().let { it.isVoiceMode || it.voiceSticky }
+        if (!wasVoiceActive) {
+            callbacks.onCommitCandidateBeforeModeChange?.invoke()
+        }
+        callbacks.onVoiceStickyToggle?.invoke()
+        return !wasVoiceActive && uiStateProvider().let { it.isVoiceMode || it.voiceSticky }
+    }
+
+    fun endVoiceHold() {
+        callbacks.onVoiceHoldEnd?.invoke()
+    }
+
+    fun cancelVoiceHold() {
+        callbacks.onVoiceHoldCancel?.invoke()
     }
 
     /** 打开 CyIME 工具菜单（保留插件、无痕、简繁、全半角、OCR、键盘调节等完整能力） */

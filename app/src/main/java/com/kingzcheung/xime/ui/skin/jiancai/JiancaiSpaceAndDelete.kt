@@ -60,7 +60,9 @@ internal fun JiancaiSpaceKey(
     onTap: () -> Unit,
     onSwipeUp: (() -> Unit)? = null,
     onCursorMove: ((Int) -> Unit)? = null,
-    onLongPressVoice: (() -> Unit)? = null,
+    onLongPressVoice: (() -> Boolean)? = null,
+    onVoiceHoldEnd: (() -> Unit)? = null,
+    onVoiceHoldCancel: (() -> Unit)? = null,
     onPress: (() -> Unit)? = null,
     onRelease: (() -> Unit)? = null,
     cornerRadius: Dp = JiancaiTokens.KeyCornerRadius,
@@ -81,6 +83,8 @@ internal fun JiancaiSpaceKey(
     val currentSwipeUp by rememberUpdatedState(onSwipeUp)
     val currentCursorMove by rememberUpdatedState(onCursorMove)
     val currentVoice by rememberUpdatedState(onLongPressVoice)
+    val currentVoiceEnd by rememberUpdatedState(onVoiceHoldEnd)
+    val currentVoiceCancel by rememberUpdatedState(onVoiceHoldCancel)
     val currentPress by rememberUpdatedState(onPress)
     val currentRelease by rememberUpdatedState(onRelease)
 
@@ -108,6 +112,8 @@ internal fun JiancaiSpaceKey(
                     var cursorTriggered = false
                     var upTriggered = false
                     var voiceTriggered = false
+                    var startedVoiceHold = false
+                    var voiceCancelArmed = false
                     var accX = 0f
                     var prevX = down.position.x
 
@@ -124,7 +130,7 @@ internal fun JiancaiSpaceKey(
                             voiceTriggered = true
                             settled = true
                             view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                            currentVoice?.invoke()
+                            startedVoiceHold = currentVoice?.invoke() == true
                         }
                     } else null
 
@@ -154,7 +160,14 @@ internal fun JiancaiSpaceKey(
                                 moved = true
                                 voiceJob?.cancel()
                             }
-                            if (!voiceTriggered && moved) {
+                            if (voiceTriggered && startedVoiceHold) {
+                                val armed = dy < -upThresholdPx && abs(dy) > abs(dx) * 1.15f
+                                if (armed != voiceCancelArmed) {
+                                    voiceCancelArmed = armed
+                                    if (armed) view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                                }
+                                change.consume()
+                            } else if (!voiceTriggered && moved) {
                                 if (!cursorTriggered && currentSwipeUp != null && dy < -upThresholdPx && abs(dy) > abs(dx) * 1.15f) {
                                     upTriggered = true
                                     change.consume()
@@ -177,6 +190,10 @@ internal fun JiancaiSpaceKey(
                     } finally {
                         KeyPressOrder.end(pressOrder)
                         voiceJob?.cancel()
+                        if (startedVoiceHold) {
+                            if (voiceCancelArmed) currentVoiceCancel?.invoke()
+                            else currentVoiceEnd?.invoke()
+                        }
                         pressedState.value = false
                         cursorMoving = false
                         currentRelease?.invoke()

@@ -195,7 +195,9 @@ internal fun JiancaiStrokeLayout(
                     onTap = { onKeyPress("space") },
                     onSwipeUp = { bridge.commitText("0") },
                     onCursorMove = callbacks.onCursorMove,
-                    onLongPressVoice = if (uiState.isSttEnabled) ({ bridge.toggleVoice() }) else null,
+                    onLongPressVoice = if (uiState.isSttEnabled) ({ bridge.beginVoiceHold() }) else null,
+                    onVoiceHoldEnd = { bridge.endVoiceHold() },
+                    onVoiceHoldCancel = { bridge.cancelVoiceHold() },
                     onPress = { bridge.pressSound("space") },
                     onRelease = { bridge.releaseSound("space") },
                 )

@@ -260,8 +260,10 @@ internal fun JiancaiQwertyLayout(
                     },
                     onCursorMove = callbacks.onCursorMove,
                     onLongPressVoice = remember(isSttEnabled, bridge) {
-                        if (isSttEnabled) ({ bridge.toggleVoice() }) else null
+                        if (isSttEnabled) ({ bridge.beginVoiceHold() }) else null
                     },
+                    onVoiceHoldEnd = remember(bridge) { { bridge.endVoiceHold() } },
+                    onVoiceHoldCancel = remember(bridge) { { bridge.cancelVoiceHold() } },
                     onPress = remember(bridge) { { bridge.pressSound("space") } },
                     onRelease = remember(bridge) { { bridge.releaseSound("space") } },
                 )

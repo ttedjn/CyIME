@@ -1962,7 +1962,6 @@ fun KeyboardView(
                 arrangePreview == null &&
                 !isHandwritingPage &&
                 !showHandwritingCandidates &&
-                !state.voiceSticky &&
                 sentenceEdit == null &&
                 !inlineEditor.active &&
                 barPage !is KeyboardPage.Overlay &&
