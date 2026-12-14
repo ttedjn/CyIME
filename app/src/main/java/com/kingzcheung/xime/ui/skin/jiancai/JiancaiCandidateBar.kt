@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -122,23 +121,22 @@ internal fun JiancaiCandidateBar(
         } else {
             val preedit = cs.shownPreedit(uiState.inputProfile).ifEmpty { cs.inputText }
             if (preedit.isNotEmpty() && !candidatePageExpanded) {
-                val xPx = with(density) { 8.dp.roundToPx() }
-                val yPx = with(density) { (-34).dp.roundToPx() }
+                val yPx = with(density) { (-28).dp.roundToPx() }
                 Popup(
                     alignment = Alignment.TopStart,
-                    offset = IntOffset(xPx, yPx),
+                    offset = IntOffset(0, yPx),
                     properties = PopupProperties(focusable = false, clippingEnabled = false),
                 ) {
                     Row(
                         modifier = Modifier
                             .height(28.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF1C1C1C))
-                            .border(0.8.dp, Color(0xFF333333), RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                            .background(JiancaiTokens.PanelBg)
+                            .border(0.8.dp, Color(0xFF2D2D2D), RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
                             .clickable {
                                 if (onPreeditClick != null) onPreeditClick() else bridge.openBaiduPanel()
                             }
-                            .padding(horizontal = 9.dp),
+                            .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
@@ -199,40 +197,24 @@ internal fun JiancaiCandidateBar(
                     }
                 }
 
-                // 右侧彩色三点展开按钮 / 收起键盘（长按隐藏键盘）
-                val arrowUpIcon = rememberJiancaiIcon("arrow_up")
+                // 右侧关闭输入法按钮（按要求点击直接关闭输入法）
+                val powerIcon = rememberJiancaiIcon("top_power")
                 Box(
                     modifier = Modifier
                         .size(width = 44.dp, height = 40.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .combinedClickable(
-                            onClick = {
-                                if (cs.candidates.size > 1 || cs.hasNextPage || candidatePageExpanded) {
-                                    onToggleExpand()
-                                } else {
-                                    bridge.openMenu()
-                                }
-                            },
-                            onLongClick = { bridge.hideKeyboard() },
-                        ),
+                        .clickable { bridge.hideKeyboard() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (candidatePageExpanded && arrowUpIcon != null) {
+                    if (powerIcon != null) {
                         Image(
-                            bitmap = arrowUpIcon,
-                            contentDescription = "收起候选",
+                            bitmap = powerIcon,
+                            contentDescription = "关闭输入法",
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     } else {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.size(4.5.dp).clip(CircleShape).background(Color(0xFF4CC3E0)))
-                            Box(Modifier.size(4.5.dp).clip(CircleShape).background(Color(0xFFE5B567)))
-                            Box(Modifier.size(4.5.dp).clip(CircleShape).background(JiancaiTokens.CandidateHighlightPink))
-                        }
+                        Text("▾", color = JiancaiTokens.TextPrimary, fontSize = 18.sp)
                     }
                 }
             }

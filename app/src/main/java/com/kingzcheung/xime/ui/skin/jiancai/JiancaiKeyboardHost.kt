@@ -148,16 +148,14 @@ private fun JiancaiPreviewHost(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    var containerBounds by remember { mutableStateOf(Rect.Zero) }
     CompositionLocalProvider(LocalJiancaiPreview provides previewController) {
         Box(
-            modifier = modifier.onGloballyPositioned { containerBounds = it.boundsInRoot() },
+            modifier = modifier.onGloballyPositioned {
+                previewController.containerBounds = it.boundsInRoot()
+            },
         ) {
             content()
-            JiancaiSharedPreviewOverlay(
-                controller = previewController,
-                containerBounds = containerBounds,
-            )
+            JiancaiSharedPreviewOverlay(controller = previewController)
         }
     }
 }

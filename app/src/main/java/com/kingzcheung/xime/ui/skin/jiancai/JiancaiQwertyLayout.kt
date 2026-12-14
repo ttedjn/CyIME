@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.skin.jiancai
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -127,11 +128,19 @@ internal fun JiancaiQwertyLayout(
         }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 4.dp, vertical = 3.dp),
     ) {
+        val rowHeightDp = maxHeight / 4
+        val showHints = rowHeightDp >= 42.dp
+        val letterFontSize = (rowHeightDp.value * 0.44f).coerceIn(13f, 21f).sp
+        val hintFontSize = (rowHeightDp.value * 0.19f).coerceIn(8f, 10f).sp
+        val actionHintSize = (rowHeightDp.value * 0.17f).coerceIn(7.5f, 9f).sp
+        val iconScale = (rowHeightDp.value / 54f).coerceIn(0.68f, 1f)
+
+        Column(modifier = Modifier.fillMaxSize()) {
         // 第 1 行：Q ~ P（10 键等宽 104）
         Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
             ROW1_SPECS.forEach { spec ->
@@ -141,8 +150,12 @@ internal fun JiancaiQwertyLayout(
                 JiancaiKeyCap(
                     modifier = Modifier.weight(104f),
                     centerLabel = displayChar,
+                    centerFontSize = letterFontSize,
                     topHint = upVal,
                     bottomHint = downVal,
+                    topHintSize = hintFontSize,
+                    bottomHintSize = hintFontSize,
+                    showHints = showHints,
                     showPressBubble = true,
                     longPressItems = spec.holdChars,
                     longPressCenterItems = if (isShifted) listOf(spec.letter.uppercase(), spec.letter.lowercase())
@@ -167,8 +180,12 @@ internal fun JiancaiQwertyLayout(
                 JiancaiKeyCap(
                     modifier = Modifier.weight(109f),
                     centerLabel = displayChar,
+                    centerFontSize = letterFontSize,
                     topHint = upVal,
                     bottomHint = downVal,
+                    topHintSize = hintFontSize,
+                    bottomHintSize = hintFontSize,
+                    showHints = showHints,
                     showPressBubble = true,
                     longPressItems = spec.holdChars,
                     longPressCenterItems = if (isShifted) listOf(spec.letter.uppercase(), spec.letter.lowercase())
@@ -208,7 +225,7 @@ internal fun JiancaiQwertyLayout(
                     modifier = Modifier.weight(139f),
                     centerLabel = "Shift",
                     centerIconName = shiftIcon,
-                    centerIconHeight = 19.dp,
+                    centerIconHeight = (19f * iconScale).dp,
                     isSpecialKey = true,
                     isHighlighted = shiftMode == ShiftMode.CAPS || shiftMode == ShiftMode.HELD,
                     upText = "↑",
@@ -238,9 +255,12 @@ internal fun JiancaiQwertyLayout(
                 JiancaiKeyCap(
                     modifier = Modifier.weight(109f),
                     centerLabel = displayChar,
+                    centerFontSize = letterFontSize,
                     topHint = upVal,
                     bottomHint = downLabel,
-                    bottomHintSize = if (spec.bottomActionLabel != null) 9.sp else 10.sp,
+                    topHintSize = hintFontSize,
+                    bottomHintSize = if (spec.bottomActionLabel != null) actionHintSize else hintFontSize,
+                    showHints = showHints,
                     showPressBubble = true,
                     longPressItems = spec.holdChars,
                     longPressCenterItems = if (isShifted) listOf(spec.letter.uppercase(), spec.letter.lowercase())
@@ -271,9 +291,10 @@ internal fun JiancaiQwertyLayout(
                     modifier = Modifier.weight(139f),
                     centerLabel = "'",
                     centerTextColor = JiancaiTokens.SplitOrange,
-                    centerFontSize = 22.sp,
+                    centerFontSize = (22f * iconScale).coerceAtLeast(15f).sp,
                     centerFontWeight = FontWeight.Bold,
                     isSpecialKey = true,
+                    showHints = showHints,
                     upText = "段首",
                     onTap = { onKeyPress("'") },
                     onUp = { bridge.paragraphHome() },
@@ -285,8 +306,9 @@ internal fun JiancaiQwertyLayout(
                     modifier = Modifier.weight(139f),
                     centerLabel = "123",
                     centerIconName = "num_123",
-                    centerIconHeight = 16.dp,
+                    centerIconHeight = (16f * iconScale).dp,
                     isSpecialKey = true,
+                    showHints = showHints,
                     upText = "段首",
                     onTap = { bridge.openNumber() },
                     onUp = { bridge.paragraphHome() },
@@ -299,8 +321,9 @@ internal fun JiancaiQwertyLayout(
                 modifier = Modifier.weight(109f),
                 centerLabel = if (isAsciiMode) "Ch" else "En",
                 centerIconName = if (isAsciiMode) "lang_ch" else "lang_en",
-                centerIconHeight = 16.dp,
+                centerIconHeight = (16f * iconScale).dp,
                 isSpecialKey = true,
+                showHints = showHints,
                 upText = "段尾",
                 onTap = { bridge.toggleChineseEnglish() },
                 onUp = { bridge.paragraphEnd() },
@@ -313,8 +336,9 @@ internal fun JiancaiQwertyLayout(
                 modifier = Modifier.weight(109f),
                 centerLabel = "</>",
                 centerIconName = "sym_code",
-                centerIconHeight = 16.dp,
+                centerIconHeight = (16f * iconScale).dp,
                 isSpecialKey = false,
+                showHints = showHints,
                 upText = "表情",
                 onTap = { bridge.openSymbol() },
                 onUp = { bridge.openEmoji() },
@@ -341,8 +365,9 @@ internal fun JiancaiQwertyLayout(
                 modifier = Modifier.weight(109f),
                 centerLabel = punctCenter,
                 centerIconName = if (isAsciiMode) "punct_dot" else "punct_comma",
-                centerIconHeight = 14.dp,
+                centerIconHeight = (14f * iconScale).dp,
                 isSpecialKey = false,
+                showHints = showHints,
                 upText = punctUp,
                 leftText = punctLeft,
                 rightText = punctRight,
@@ -358,7 +383,7 @@ internal fun JiancaiQwertyLayout(
                 modifier = Modifier.weight(247f),
                 centerLabel = uiState.enterKeyText,
                 centerIconName = "enter_send",
-                centerIconHeight = 24.dp,
+                centerIconHeight = (24f * iconScale).dp,
                 isSpecialKey = true,
                 upText = "收起",
                 leftText = "换行",
@@ -368,6 +393,7 @@ internal fun JiancaiQwertyLayout(
                 onPress = { bridge.pressSound("enter") },
                 onRelease = { bridge.releaseSound("enter") },
             )
+        }
         }
     }
 }
