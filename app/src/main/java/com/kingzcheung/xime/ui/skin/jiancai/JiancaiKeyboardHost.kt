@@ -19,7 +19,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import com.kingzcheung.xime.keyboard.KeyboardPage
 import com.kingzcheung.xime.keyboard.PanelType
-import com.kingzcheung.xime.keyboard.ToolbarAction
 import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.settings.LayoutKind
@@ -119,34 +118,17 @@ internal fun rememberJiancaiSkinSession(
 @Composable
 internal fun JiancaiTopBar(
     session: JiancaiSkinSession,
-    page: KeyboardPage,
     candidateState: State<CandidateState>,
-    candidatePageExpanded: Boolean,
-    toolbarActions: List<ToolbarAction> = emptyList(),
     onCandidateSelect: (Int) -> Unit,
     onAssociationSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    onPreeditClick: (() -> Unit)? = null,
 ) {
     JiancaiCandidateBar(
-        uiState = session.currentUiState,
         candidateState = candidateState,
         bridge = session.bridge,
-        candidatePageExpanded = candidatePageExpanded,
-        toolbarActions = toolbarActions,
-        onToggleExpand = {
-            val next = !candidatePageExpanded
-            session.viewModel.setCandidatePageExpanded(next)
-            if (next) {
-                session.callbacks.onRequestExpandedCandidates?.invoke()
-            }
-        },
         onCandidateSelect = onCandidateSelect,
         onAssociationSelect = onAssociationSelect,
         modifier = modifier,
-        inOverlay = page is KeyboardPage.Overlay,
-        onOverlayBack = { session.viewModel.backFromOverlay() },
-        onPreeditClick = onPreeditClick,
     )
 }
 
@@ -245,10 +227,9 @@ internal fun JiancaiMainKeyboardSwitch(
                 )
                 is KeyboardLayoutState.Chinese,
                 is KeyboardLayoutState.English -> JiancaiQwertyLayout(
-                    uiState = uiState,
-                    viewModel = session.viewModel,
-                    callbacks = session.callbacks,
-                    bridge = session.bridge,
+                    session = session,
+                    enterKeyText = uiState.enterKeyText,
+                    isSttEnabled = uiState.isSttEnabled,
                     candidateState = candidateState,
                     isAsciiMode = keyboardState is KeyboardLayoutState.English || uiState.isAsciiMode,
                     onKeyPress = dispatchKeyPress,

@@ -83,6 +83,7 @@ internal fun JiancaiSymbolLayout(
     Row(
         modifier = modifier
             .fillMaxSize()
+            .background(JiancaiTokens.WindowBg)
             .padding(horizontal = 4.dp, vertical = 3.dp),
     ) {
         // 左侧栏（153）：分类列表 + 左下角锁定键

@@ -1956,22 +1956,40 @@ fun KeyboardView(
                 shapeAuxActive = shapeAuxActive,
             )
             ScaledCandidateBar(candidateBarScaleState.floatValue) {
-            if (jiancaiSkinEnabled &&
+            val jiancaiComposingBar = jiancaiSkinEnabled &&
                 arrangePreview == null &&
                 !isHandwritingPage &&
                 !showHandwritingCandidates &&
                 !state.voiceSticky &&
                 sentenceEdit == null &&
                 !inlineEditor.active &&
+                barPage !is KeyboardPage.Overlay &&
                 candidateBarState !is CandidateBarState.ClipboardDisplay &&
-                (barPage is KeyboardPage.Overlay || inlineSuggestions.isEmpty())
-            ) {
+                inlineSuggestions.isEmpty() &&
+                (cs.candidates.isNotEmpty() || cs.isComposing || cs.inputText.isNotEmpty() || cs.associationCandidates.isNotEmpty())
+
+            if (jiancaiSkinEnabled && !isHandwritingPage && arrangePreview == null && sentenceEdit == null) {
+                val preeditText = if (jiancaiComposingBar && !candidatePageExpanded) {
+                    cs.shownPreedit(state.inputProfile).ifEmpty { cs.inputText }
+                } else ""
+                val onPreeditTap = remember(
+                    state.isAsciiMode, isHandwritingPage, state.currentSchemaId, callbacks, jiancaiSession,
+                ) {
+                    if (!state.isAsciiMode && !isHandwritingPage &&
+                        com.kingzcheung.xime.rime.PinyinEditBuffer.supports(state.currentSchemaId) &&
+                        callbacks.onOpenPreeditEditor != null
+                    ) ({ openPreeditEditor() }) else ({ jiancaiSession.bridge.openBaiduPanel() })
+                }
+                com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreeditPopup(
+                    preedit = preeditText,
+                    onClick = onPreeditTap,
+                )
+            }
+
+            if (jiancaiComposingBar) {
                 com.kingzcheung.xime.ui.skin.jiancai.JiancaiTopBar(
                     session = jiancaiSession,
-                    page = barPage,
                     candidateState = candidateState,
-                    candidatePageExpanded = candidatePageExpanded,
-                    toolbarActions = toolbarQuickActions,
                     onCandidateSelect = { index ->
                         val resolved = if (callbacks.isCandidateSnapshotCurrent(cs)) index
                             else callbacks.candidateMenu.updatedTapIndex(cs, index, false) ?: index
@@ -1980,9 +1998,6 @@ fun KeyboardView(
                     onAssociationSelect = { index ->
                         callbacks.onAssociationSelect?.invoke(index)
                     },
-                    onPreeditClick = if (!state.isAsciiMode && !isHandwritingPage &&
-                        com.kingzcheung.xime.rime.PinyinEditBuffer.supports(state.currentSchemaId) &&
-                        callbacks.onOpenPreeditEditor != null) ({ openPreeditEditor() }) else null,
                     modifier = Modifier.fillMaxWidth().drawWithContent {
                         drawContent()
                         InputLatencyTrace.finish(candidateState.value.traceEventId, "draw-submitted")

@@ -23,8 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kingzcheung.xime.service.CandidateState
-import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
-import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
 import com.kingzcheung.xime.viewmodel.ShiftMode
 
@@ -99,15 +97,17 @@ private val ROW3_SPECS = listOf(
  */
 @Composable
 internal fun JiancaiQwertyLayout(
-    uiState: KeyboardUiState,
-    viewModel: KeyboardViewModel,
-    callbacks: KeyboardCallbacks,
-    bridge: JiancaiActionBridge,
+    session: JiancaiSkinSession,
+    enterKeyText: String,
+    isSttEnabled: Boolean,
     candidateState: State<CandidateState>,
     isAsciiMode: Boolean,
     onKeyPress: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val bridge = session.bridge
+    val viewModel = session.viewModel
+    val callbacks = session.callbacks
     val dispatchDown = remember(bridge, isAsciiMode) {
         { spec: JiancaiQwertyKeySpec ->
             when (spec.bottomActionId) {
@@ -259,8 +259,8 @@ internal fun JiancaiQwertyLayout(
                         if (isAsciiMode) ({ bridge.showImePicker() }) else null
                     },
                     onCursorMove = callbacks.onCursorMove,
-                    onLongPressVoice = remember(uiState.isSttEnabled, bridge) {
-                        if (uiState.isSttEnabled) ({ bridge.toggleVoice() }) else null
+                    onLongPressVoice = remember(isSttEnabled, bridge) {
+                        if (isSttEnabled) ({ bridge.toggleVoice() }) else null
                     },
                     onPress = remember(bridge) { { bridge.pressSound("space") } },
                     onRelease = remember(bridge) { { bridge.releaseSound("space") } },
@@ -290,7 +290,7 @@ internal fun JiancaiQwertyLayout(
 
                 JiancaiKeyCap(
                     modifier = Modifier.weight(247f),
-                    centerLabel = uiState.enterKeyText,
+                    centerLabel = enterKeyText,
                     centerIconName = "enter_send",
                     centerIconHeight = (24f * iconScale).dp,
                     isSpecialKey = true,

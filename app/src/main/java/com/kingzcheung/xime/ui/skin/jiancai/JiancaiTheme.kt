@@ -303,7 +303,14 @@ internal class JiancaiSharedPreviewController {
                 containerBounds = containerBounds,
             )
         } else {
-            bubbleDrawable?.hide()
+            bubbleDrawable?.hideIfOwner(bounds)
+        }
+    }
+
+    fun clearIfOwner(bounds: Rect) {
+        bubbleDrawable?.hideIfOwner(bounds)
+        if (menuSwipeState != null && menuKeyBounds == bounds) {
+            menuSwipeState = null
         }
     }
 
@@ -333,8 +340,9 @@ internal class JiancaiPressBubbleDrawable(
     private val density = composeView.resources.displayMetrics.density
     private val cornerPx = 8f * density
     private val bubbleHeightPx = 46f * density
-    private val gapPx = 6f * density
+    private val gapPx = 7f * density
     private val minWidthPx = 42f * density
+    private val maxWidthPx = 54f * density
     private val shadowYOffsetPx = 2f * density
     private val boundsF = RectF()
     private val shadowBoundsF = RectF()
@@ -344,10 +352,19 @@ internal class JiancaiPressBubbleDrawable(
         color = 0x88000000.toInt()
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = 0x2EFFFFFF.toInt()
+    }
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFAFAFA.toInt()
-        textSize = 22f * composeView.resources.displayMetrics.scaledDensity
+        textSize = android.util.TypedValue.applyDimension(
+            android.util.TypedValue.COMPLEX_UNIT_SP,
+            22f,
+            composeView.resources.displayMetrics,
+        )
         textAlign = Paint.Align.CENTER
         this.typeface = Typeface.create(typeface, Typeface.NORMAL)
     }
@@ -355,6 +372,8 @@ internal class JiancaiPressBubbleDrawable(
     private var showing = false
     private var label: String = ""
     private var letterBitmap: Bitmap? = null
+    private var lastKeyBounds: Rect = Rect.Zero
+    private var lastContainerBounds: Rect = Rect.Zero
     private var lastShaderTop = Float.NaN
     private var lastShaderBottom = Float.NaN
 
@@ -364,7 +383,12 @@ internal class JiancaiPressBubbleDrawable(
 
     fun show(label: String, letterBitmap: Bitmap?, keyBounds: Rect, containerBounds: Rect) {
         if (label.isEmpty() || keyBounds == Rect.Zero) {
-            hide()
+            hideIfOwner(keyBounds)
+            return
+        }
+        if (showing && this.label == label && this.letterBitmap === letterBitmap &&
+            lastKeyBounds == keyBounds && lastContainerBounds == containerBounds
+        ) {
             return
         }
         val origin = currentOrigin() ?: run {
@@ -374,7 +398,7 @@ internal class JiancaiPressBubbleDrawable(
         val kbW = containerBounds.width.takeIf { it > 0f } ?: (keyBounds.width * 10f).coerceAtLeast(minWidthPx)
         val keyLeftInContainer = keyBounds.left - containerBounds.left
         val keyTopInContainer = keyBounds.top - containerBounds.top
-        val boxW = keyBounds.width.coerceAtLeast(minWidthPx)
+        val boxW = keyBounds.width.coerceIn(minWidthPx, maxWidthPx)
         val centerX = keyLeftInContainer + keyBounds.width * 0.5f
         val left = origin.x + (centerX - boxW * 0.5f)
             .coerceIn(2f, (kbW - boxW - 2f).coerceAtLeast(2f))
@@ -384,6 +408,8 @@ internal class JiancaiPressBubbleDrawable(
         shadowBoundsF.set(left, top + shadowYOffsetPx, left + boxW, top + bubbleHeightPx + shadowYOffsetPx)
         this.label = label
         this.letterBitmap = letterBitmap
+        this.lastKeyBounds = keyBounds
+        this.lastContainerBounds = containerBounds
         showing = true
         setBounds(
             boundsF.left.toInt() - 4,
@@ -394,11 +420,18 @@ internal class JiancaiPressBubbleDrawable(
         invalidateSelf()
     }
 
+    fun hideIfOwner(ownerBounds: Rect) {
+        if (showing && (ownerBounds == Rect.Zero || ownerBounds == lastKeyBounds)) {
+            hide()
+        }
+    }
+
     fun hide() {
         if (!showing) return
         showing = false
         label = ""
         letterBitmap = null
+        lastKeyBounds = Rect.Zero
         invalidateSelf()
     }
 
@@ -426,6 +459,7 @@ internal class JiancaiPressBubbleDrawable(
         }
         canvas.drawRoundRect(shadowBoundsF, cornerPx, cornerPx, shadowPaint)
         canvas.drawRoundRect(boundsF, cornerPx, cornerPx, fillPaint)
+        canvas.drawRoundRect(boundsF, cornerPx, cornerPx, borderPaint)
 
         val bmp = letterBitmap
         if (bmp != null && !bmp.isRecycled) {
@@ -641,7 +675,7 @@ internal fun JiancaiKeyCap(
         },
         onRelease = {
             ownPressedState.value = false
-            sharedPreview?.clear()
+            sharedPreview?.clearIfOwner(boundsHolder.rect)
             onRelease?.invoke()
         },
         onPreview = { st ->
