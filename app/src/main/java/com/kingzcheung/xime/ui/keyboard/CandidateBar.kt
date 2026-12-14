@@ -166,6 +166,7 @@ data class CandidateBarVisuals(
     val opaqueComments: Boolean = false,
     val textShadow: androidx.compose.ui.graphics.Shadow? = null,
     val glassControlBackground: Color? = null,
+    val colorfulToolbar: Boolean = false,
 )
 
 private val NoSentenceSelection: androidx.compose.runtime.State<com.kingzcheung.xime.service.SentenceEditSession?> =
@@ -779,7 +780,8 @@ fun CandidateBar(
                                 modifier = Modifier.testTag("toolbar-leading"), slotWidth = toolbarSlot) {
                                 // 图标照旧用 CyIME 标志，只把读屏说明改成它的作用「展开菜单」。
                                 Icon(painterResource(R.drawable.cyime_toolbar_mark), contentDescription = "展开菜单",
-                                    tint = iconButtonTint, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
+                                    tint = if (protectedVisuals.colorfulToolbar) Color(0xFFA5ADF6) else iconButtonTint,
+                                    modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
                             }
                         }
                         Spacer(modifier = Modifier.width(4.dp))
@@ -1003,7 +1005,7 @@ fun CandidateBar(
                     } else if (callbacks.onHideKeyboard != null) {
                         Spacer(modifier = Modifier.width(4.dp))
                         HideKeyboardButton(callbacks.onHideKeyboard, iconButtonContainer, isVoiceSticky,
-                            protectedVisuals.textColor, toolbarSlot)
+                            if (protectedVisuals.colorfulToolbar) Color(0xFF9AA4B8) else protectedVisuals.textColor, toolbarSlot)
                     }
                 }
                 !candidatePageExpanded && displayAssociation.isNotEmpty() && callbacks.onClearAssociation != null && callbacks.onCancelInput == null -> {
@@ -1192,11 +1194,12 @@ internal fun ToolbarActionButton(
     // 开着时照旧是强调色，不叠这一层。
     val readyMark = if (action.item.id == "voice" && !action.active && voiceModelReady())
         voiceReadyMark(tint, visuals.accentColor) else null
+    val baseTint = if (visuals.colorfulToolbar) jiancaiToolbarIconColor(action.item) else tint
     val iconTint = when {
         glassActiveFill != null -> if (glassActiveFill.luminance() > 0.5f) Color.Black else Color.White
         action.active -> visuals.accentColor
-        readyMark != null -> readyMark.iconTint
-        else -> tint
+        readyMark != null -> if (visuals.colorfulToolbar) baseTint else readyMark.iconTint
+        else -> baseTint
     }
     // 大屏参照 Gboard：整格都可点，按下/开启的底色是随格宽向两边拉长的胶囊；窄格仍是圆形。
     val listening = voiceActive && voiceState == RecognitionState.LISTENING
@@ -1268,6 +1271,38 @@ private fun ToolbarBlankSlot(id: String, tint: Color, modifier: Modifier) {
             BlankSlotIcon(tint.copy(alpha = .7f), Modifier.inlineQuickActionMotion(id).size(28.dp))
         }
     }
+}
+
+private fun jiancaiToolbarIconColor(item: com.kingzcheung.xime.keyboard.ToolbarButtonItem): Color = when (item) {
+    is com.kingzcheung.xime.keyboard.ToolbarButtonItem.Builtin -> when (item.button) {
+        com.kingzcheung.xime.keyboard.ToolbarButton.SCHEMA -> Color(0xFF6BA5F2)
+        com.kingzcheung.xime.keyboard.ToolbarButton.EMOJI -> Color(0xFFF5B841)
+        com.kingzcheung.xime.keyboard.ToolbarButton.EDIT -> Color(0xFF818CF8)
+        com.kingzcheung.xime.keyboard.ToolbarButton.CLIPBOARD -> Color(0xFF4ADE80)
+        com.kingzcheung.xime.keyboard.ToolbarButton.HANDWRITING_LOOKUP -> Color(0xFFFB923C)
+        com.kingzcheung.xime.keyboard.ToolbarButton.VOICE -> Color(0xFFC084FC)
+        com.kingzcheung.xime.keyboard.ToolbarButton.SETTINGS -> Color(0xFF94A3B8)
+        com.kingzcheung.xime.keyboard.ToolbarButton.OCR -> Color(0xFF38BDF8)
+        com.kingzcheung.xime.keyboard.ToolbarButton.PHRASES -> Color(0xFFF472B6)
+        com.kingzcheung.xime.keyboard.ToolbarButton.SYMBOL -> Color(0xFFFBBF24)
+        com.kingzcheung.xime.keyboard.ToolbarButton.FLOAT,
+        com.kingzcheung.xime.keyboard.ToolbarButton.FLOATING -> Color(0xFF60A5FA)
+        com.kingzcheung.xime.keyboard.ToolbarButton.SOUND -> Color(0xFF34D399)
+        com.kingzcheung.xime.keyboard.ToolbarButton.GLASS -> Color(0xFF67E8F9)
+        com.kingzcheung.xime.keyboard.ToolbarButton.DAY_NIGHT -> Color(0xFFFDE047)
+        com.kingzcheung.xime.keyboard.ToolbarButton.INCOGNITO -> Color(0xFFA78BFA)
+        com.kingzcheung.xime.keyboard.ToolbarButton.FULL_SHAPE,
+        com.kingzcheung.xime.keyboard.ToolbarButton.TRADITIONAL -> Color(0xFF2DD4BF)
+        com.kingzcheung.xime.keyboard.ToolbarButton.ARRANGE -> Color(0xFFE879F9)
+        else -> Color(0xFF93C5FD)
+    }
+    is com.kingzcheung.xime.keyboard.ToolbarButtonItem.Plugin -> when ((item.id.hashCode() and 0x7FFFFFFF) % 4) {
+        0 -> Color(0xFF38BDF8)
+        1 -> Color(0xFFF472B6)
+        2 -> Color(0xFF4ADE80)
+        else -> Color(0xFFFBBF24)
+    }
+    is com.kingzcheung.xime.keyboard.ToolbarButtonItem.Blank -> Color.Transparent
 }
 
 /** 胶囊的圆角：比任何胶囊的半高都大，细亮边按半高画成全圆头。 */

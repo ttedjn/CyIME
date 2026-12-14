@@ -1966,7 +1966,14 @@ fun KeyboardView(
                 barPage !is KeyboardPage.Overlay &&
                 candidateBarState !is CandidateBarState.ClipboardDisplay &&
                 inlineSuggestions.isEmpty() &&
-                (cs.candidates.isNotEmpty() || cs.isComposing || cs.inputText.isNotEmpty() || cs.associationCandidates.isNotEmpty())
+                (cs.candidates.isNotEmpty() || cs.isComposing || cs.inputText.isNotEmpty() ||
+                    cs.associationCandidates.isNotEmpty() || holdingBar)
+
+            val jiancaiHeldWords = if (holdingBar) {
+                (previousBar as? CandidateBarState.ChineseCandidates)?.candidates
+                    ?: (previousBar as? CandidateBarState.AssociationOnly)?.candidates
+                    ?: emptyList()
+            } else emptyList()
 
             if (jiancaiSkinEnabled && !isHandwritingPage && arrangePreview == null && sentenceEdit == null) {
                 val preeditText = if (jiancaiComposingBar && !candidatePageExpanded) {
@@ -1990,6 +1997,7 @@ fun KeyboardView(
                 com.kingzcheung.xime.ui.skin.jiancai.JiancaiTopBar(
                     session = jiancaiSession,
                     candidateState = candidateState,
+                    holdingWords = jiancaiHeldWords,
                     onCandidateSelect = { index ->
                         val resolved = if (callbacks.isCandidateSnapshotCurrent(cs)) index
                             else callbacks.candidateMenu.updatedTapIndex(cs, index, false) ?: index
@@ -2063,6 +2071,7 @@ fun KeyboardView(
                     selectedTextColor = candidateSelectedTextColor,
                     isDarkTheme = state.isDarkTheme,
                     preeditBackgroundColor = keyBgColor,
+                    colorfulToolbar = jiancaiSkinEnabled,
                 ),
                 callbacks = CandidateBarCallbacks(
                     onVisibleCandidatesChanged = {

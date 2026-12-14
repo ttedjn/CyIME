@@ -119,6 +119,7 @@ internal fun rememberJiancaiSkinSession(
 internal fun JiancaiTopBar(
     session: JiancaiSkinSession,
     candidateState: State<CandidateState>,
+    holdingWords: List<String> = emptyList(),
     onCandidateSelect: (Int) -> Unit,
     onAssociationSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -126,6 +127,7 @@ internal fun JiancaiTopBar(
     JiancaiCandidateBar(
         candidateState = candidateState,
         bridge = session.bridge,
+        holdingWords = holdingWords,
         onCandidateSelect = onCandidateSelect,
         onAssociationSelect = onAssociationSelect,
         modifier = modifier,
