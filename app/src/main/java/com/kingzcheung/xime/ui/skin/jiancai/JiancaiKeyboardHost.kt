@@ -29,22 +29,22 @@ import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
 
 /**
- * 实时监听设置中“简彩丨深 Amk 皮肤”的开关状态。
+ * 实时监听设置中“简彩丨深 Amk 皮肤”及独立开关状态。
  */
 @Composable
-internal fun rememberJiancaiSkinEnabled(): Boolean {
+internal fun rememberJiancaiPrefsState(): JiancaiPrefsState {
     val context = LocalContext.current
-    var enabled by remember(context) {
-        mutableStateOf(SettingsPreferences.isJiancaiSkinEnabled(context))
+    var state by remember(context) {
+        mutableStateOf(JiancaiPreferences.read(context))
     }
-    LaunchedEffect(enabled) {
-        if (enabled) JiancaiAssets.preloadAsync(context)
+    LaunchedEffect(state.enabled) {
+        if (state.enabled) JiancaiAssets.preloadAsync(context)
     }
     DisposableEffect(context) {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || key == SettingsPreferences.KEY_JIANCAI_SKIN) {
-                enabled = SettingsPreferences.isJiancaiSkinEnabled(context)
+            if (JiancaiPreferences.isManagedKey(key)) {
+                state = JiancaiPreferences.read(context)
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -52,8 +52,11 @@ internal fun rememberJiancaiSkinEnabled(): Boolean {
             prefs.unregisterOnSharedPreferenceChangeListener(listener)
         }
     }
-    return enabled
+    return state
 }
+
+@Composable
+internal fun rememberJiancaiSkinEnabled(): Boolean = rememberJiancaiPrefsState().enabled
 
 @Stable
 internal class JiancaiSkinSession(
@@ -61,10 +64,12 @@ internal class JiancaiSkinSession(
     val viewModel: KeyboardViewModel,
     val callbacks: KeyboardCallbacks,
     initialOnKeyPress: (String) -> Unit,
+    initialPrefs: JiancaiPrefsState = JiancaiPrefsState(),
 ) {
     var currentUiState: KeyboardUiState = initialUiState
     var currentOnKeyPress: (String) -> Unit = initialOnKeyPress
     var currentKeyPressOverride: ((String) -> Unit)? = null
+    var prefs by mutableStateOf(initialPrefs)
     var voiceSpectrumProvider: () -> FloatArray = { FloatArray(0) }
     var overlay by mutableStateOf(JiancaiOverlay.NONE)
     val previewController = JiancaiSharedPreviewController()
@@ -96,12 +101,14 @@ internal fun rememberJiancaiSkinSession(
     viewModel: KeyboardViewModel,
     callbacks: KeyboardCallbacks,
     onKeyPress: (String) -> Unit,
+    jiancaiPrefs: JiancaiPrefsState = JiancaiPrefsState(),
 ): JiancaiSkinSession {
     val session = remember(viewModel, callbacks) {
-        JiancaiSkinSession(uiState, viewModel, callbacks, onKeyPress)
+        JiancaiSkinSession(uiState, viewModel, callbacks, onKeyPress, jiancaiPrefs)
     }
     session.currentUiState = uiState
     session.currentOnKeyPress = onKeyPress
+    session.prefs = jiancaiPrefs
 
     LaunchedEffect(uiState.inputSessionId, uiState.currentSchemaId, uiState.handwritingExpanded, page) {
         if (page is KeyboardPage.Overlay || uiState.handwritingExpanded) {
@@ -233,6 +240,7 @@ internal fun JiancaiMainKeyboardSwitch(
                     callbacks = session.callbacks,
                     bridge = session.bridge,
                     onKeyPress = dispatchKeyPress,
+                    prefs = session.prefs,
                 )
                 is KeyboardLayoutState.CommonSymbol,
                 is KeyboardLayoutState.Symbol -> JiancaiSymbolLayout(
@@ -245,6 +253,7 @@ internal fun JiancaiMainKeyboardSwitch(
                     callbacks = session.callbacks,
                     bridge = session.bridge,
                     onKeyPress = dispatchKeyPress,
+                    prefs = session.prefs,
                 )
                 is KeyboardLayoutState.T9Pinyin -> JiancaiT9Layout(
                     uiState = uiState,
@@ -254,6 +263,7 @@ internal fun JiancaiMainKeyboardSwitch(
                     candidateState = candidateState,
                     isEnglish = uiState.isAsciiMode,
                     onKeyPress = dispatchKeyPress,
+                    prefs = session.prefs,
                 )
                 is KeyboardLayoutState.Chinese,
                 is KeyboardLayoutState.English -> JiancaiQwertyLayout(
@@ -308,6 +318,7 @@ internal fun JiancaiPanelSwitch(
                     callbacks = session.callbacks,
                     bridge = session.bridge,
                     onKeyPress = session.stableOnKeyPress,
+                    prefs = session.prefs,
                 )
                 PanelType.COMMON_SYMBOL -> JiancaiSymbolLayout(
                     bridge = session.bridge,

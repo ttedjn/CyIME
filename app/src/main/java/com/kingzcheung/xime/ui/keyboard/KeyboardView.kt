@@ -366,13 +366,15 @@ fun KeyboardView(
 
     val kbShadow = KeysConfigHelper.getKeyboardShadow()
     val kbKey = KeysConfigHelper.getKeyboardKeyConfig()
-    val jiancaiSkinEnabled = com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiSkinEnabled()
+    val jiancaiPrefs = com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiPrefsState()
+    val jiancaiSkinEnabled = jiancaiPrefs.enabled
     val jiancaiSession = com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiSkinSession(
         uiState = state,
         page = page,
         viewModel = viewModel,
         callbacks = callbacks,
         onKeyPress = { key -> callbacks.onKeyPress(key, false) },
+        jiancaiPrefs = jiancaiPrefs,
     )
     val palette = com.kingzcheung.xime.ui.theme.resolveKeyboardPalette(state.themeId, state.isDarkTheme)
     val keyboardBgColor = if (jiancaiSkinEnabled) com.kingzcheung.xime.ui.skin.jiancai.JiancaiTokens.WindowBg else palette.background
@@ -2059,7 +2061,7 @@ fun KeyboardView(
                     selectedTextColor = candidateSelectedTextColor,
                     isDarkTheme = state.isDarkTheme,
                     preeditBackgroundColor = keyBgColor,
-                    colorfulToolbar = jiancaiSkinEnabled,
+                    colorfulToolbar = jiancaiSkinEnabled && jiancaiPrefs.colorfulToolbar,
                 ),
                 callbacks = CandidateBarCallbacks(
                     onVisibleCandidatesChanged = {

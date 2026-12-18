@@ -99,6 +99,9 @@ private fun ThemeSettingsPage(
             viewModel.setColorTheme(com.kingzcheung.xime.ui.theme.CustomImageTheme.ID)
         } else viewModel.setColorTheme(theme.id)
     }
+    var jiancaiEnabled by remember {
+        mutableStateOf(com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreferences.isSkinEnabled(context))
+    }
     KeyboardSettingsScaffold("主题与外观", onBack, preview = previewTheme == null && !showGlassSettings) { modifier ->
         val listState = rememberSettingsSearchListState()
         LazyColumn(
@@ -109,23 +112,20 @@ private fun ThemeSettingsPage(
             contentPadding = keyboardPreviewContentPadding()
         ) {
             item {
-                var jiancaiEnabled by remember {
-                    mutableStateOf(SettingsPreferences.isJiancaiSkinEnabled(context))
-                }
-                SettingsSection(title = "皮肤移植") {
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.AutoAwesome,
-                        title = "简彩丨深 Amk 皮肤",
-                        subtitle = "完整还原百度输入法「简彩丨深 Amk」全套键盘比例、配色、图标与四向滑动手势（长按顶栏设置按钮仍可打开 CyIME 工具菜单）",
-                        checked = jiancaiEnabled,
-                        onCheckedChange = { checked ->
-                            jiancaiEnabled = checked
-                            SettingsPreferences.setJiancaiSkinEnabled(context, checked)
-                            onThemeChanged()
-                        },
-                    )
-                }
+                com.kingzcheung.xime.ui.skin.jiancai.JiancaiSettingsSection(
+                    enabled = jiancaiEnabled,
+                    onEnabledChange = { checked ->
+                        jiancaiEnabled = checked
+                        onThemeChanged()
+                    },
+                    onConfigChanged = onThemeChanged,
+                )
             }
+            if (jiancaiEnabled) {
+                item {
+                    com.kingzcheung.xime.ui.skin.jiancai.JiancaiNativeAppearanceLockedCard()
+                }
+            } else { // keep upstream indentation untouched for clean rebase
 
             item {
                 Text(
@@ -323,6 +323,7 @@ private fun ThemeSettingsPage(
                 }
             }
             item { KeyboardAppearanceSettings() }
+            }
             item {
                 SettingsSection(title = "桌面图标") {
                     SettingsItem(icon = Icons.TwoTone.Apps, title = "图标设置",

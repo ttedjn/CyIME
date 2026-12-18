@@ -106,6 +106,7 @@ internal fun JiancaiQwertyLayout(
     val bridge = session.bridge
     val viewModel = session.viewModel
     val callbacks = session.callbacks
+    val prefs = session.prefs
     val dispatchDown = remember(bridge, isAsciiMode) {
         { spec: JiancaiQwertyKeySpec ->
             when (spec.bottomActionId) {
@@ -122,7 +123,8 @@ internal fun JiancaiQwertyLayout(
             .padding(horizontal = 4.dp, vertical = 3.dp),
     ) {
         val rowHeightDp = maxHeight / 4
-        val showHints = rowHeightDp >= 42.dp
+        val showHints = prefs.showSwipeHints && rowHeightDp >= 42.dp
+        val showPressBubble = prefs.showPressBubble
         val letterTileHeight = (rowHeightDp * 0.60f).coerceIn(20.dp, 36.dp)
         val letterFontSize = (rowHeightDp.value * 0.44f).coerceIn(13f, 21f).sp
         val hintFontSize = (rowHeightDp.value * 0.19f).coerceIn(8f, 10f).sp
@@ -144,6 +146,7 @@ internal fun JiancaiQwertyLayout(
                         topHintSize = hintFontSize,
                         bottomHintSize = hintFontSize,
                         showHints = showHints,
+                        showPressBubble = showPressBubble,
                         modifier = Modifier.weight(104f),
                     )
                 }
@@ -164,6 +167,7 @@ internal fun JiancaiQwertyLayout(
                         topHintSize = hintFontSize,
                         bottomHintSize = hintFontSize,
                         showHints = showHints,
+                        showPressBubble = showPressBubble,
                         modifier = Modifier.weight(109f),
                     )
                 }
@@ -194,6 +198,7 @@ internal fun JiancaiQwertyLayout(
                         topHintSize = hintFontSize,
                         bottomHintSize = if (spec.bottomActionLabel != null) actionHintSize else hintFontSize,
                         showHints = showHints,
+                        showPressBubble = showPressBubble,
                         modifier = Modifier.weight(109f),
                     )
                 }
@@ -257,8 +262,8 @@ internal fun JiancaiQwertyLayout(
                         if (isAsciiMode) ({ bridge.showImePicker() }) else null
                     },
                     onCursorMove = callbacks.onCursorMove,
-                    onLongPressVoice = remember(isSttEnabled, bridge) {
-                        if (isSttEnabled) ({ bridge.beginVoiceHold() }) else null
+                    onLongPressVoice = remember(isSttEnabled, prefs.spaceLongPressVoice, bridge) {
+                        if (isSttEnabled && prefs.spaceLongPressVoice) ({ bridge.beginVoiceHold() }) else null
                     },
                     onVoiceHoldEnd = remember(bridge) { { bridge.endVoiceHold() } },
                     onVoiceHoldCancel = remember(bridge) { { bridge.cancelVoiceHold() } },
@@ -320,6 +325,7 @@ private fun JiancaiQwertyLetterKey(
     topHintSize: TextUnit,
     bottomHintSize: TextUnit,
     showHints: Boolean,
+    showPressBubble: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
@@ -344,7 +350,7 @@ private fun JiancaiQwertyLetterKey(
         topHintSize = topHintSize,
         bottomHintSize = bottomHintSize,
         showHints = showHints,
-        showPressBubble = true,
+        showPressBubble = showPressBubble,
         longPressItems = spec.holdChars,
         longPressCenterItems = centerItems,
         onTap = onTap,

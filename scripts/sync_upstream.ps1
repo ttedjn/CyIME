@@ -38,7 +38,7 @@ try {
     Write-Host "Rebasing jiancai-skin onto $UpstreamRemote/$UpstreamBranch..."
     git rebase "$UpstreamRemote/$UpstreamBranch"
     if ($LASTEXITCODE -ne 0) {
-        Write-Warning "Rebase paused with conflicts. Resolve only the minimal hook files (SettingsPreferences.kt, ThemeSettingsScreen.kt, KeyboardView.kt), then run 'git rebase --continue', or 'git rebase --abort' to restore."
+        Write-Warning "Rebase paused with conflicts. Resolve only the upstream hook files listed in JIANCAI_SKIN.md, then run 'git rebase --continue', or 'git rebase --abort' to restore."
         exit $LASTEXITCODE
     }
 

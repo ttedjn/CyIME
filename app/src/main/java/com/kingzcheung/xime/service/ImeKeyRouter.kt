@@ -2164,7 +2164,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     val beforeOnly = clearPrefs.getBoolean(
                         com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.CLEAR_BEFORE_CURSOR_ONLY_KEY, false)
                     // 「退格直接删字」同时管滑动清空（原「滑动清空时跳过联想」11-08 并入）。
-                    val skipAssociation = SettingsPreferences.isDeleteSkipsAssociation(service)
+                    val skipAssociation = com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreferences.effectiveDeleteSkipsAssociation(service)
                     // 打开「退格不删建议条」后建议条不算输入内容：上滑清空该清框里的字，不能只收起条（#929）。
                     val keepBar = com.kingzcheung.xime.clipboard.clipboardBarKeepsOnDelete(service)
                     val scopeState = if (keepBar) candState.copy(isShowingRecentClipboard = false) else candState
@@ -3433,7 +3433,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 !candState.isDigitPhraseList) ||
                 (candState.isShowingRecentClipboard && !keepBar),
             predictionPending = predictionWasPending,
-        ).skippingAssociation(SettingsPreferences.isDeleteSkipsAssociation(service),
+        ).skippingAssociation(com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreferences.effectiveDeleteSkipsAssociation(service),
             candState.isShowingRecentClipboard && !keepBar)
         if (target == DeletionTarget.WAIT) return
         if (hold?.allowsDeletion(target.consumesImeContent) == false) return

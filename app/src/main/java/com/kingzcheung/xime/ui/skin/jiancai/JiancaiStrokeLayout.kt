@@ -68,6 +68,7 @@ internal fun JiancaiStrokeLayout(
     bridge: JiancaiActionBridge,
     onKeyPress: (String) -> Unit,
     modifier: Modifier = Modifier,
+    prefs: JiancaiPrefsState = JiancaiPrefsState(),
 ) {
     val fontFamily = rememberJiancaiFont()
 
@@ -125,6 +126,7 @@ internal fun JiancaiStrokeLayout(
                                     centerFontSize = if (spec.label.length > 1) 15.sp else 20.sp,
                                     topHint = spec.upDigit,
                                     bottomHint = spec.downLabel,
+                                    showHints = prefs.showSwipeHints,
                                     onTap = {
                                         if (spec.value in listOf("h", "s", "p", "n", "z", "*", "'")) {
                                             onKeyPress(spec.value)
@@ -155,6 +157,7 @@ internal fun JiancaiStrokeLayout(
                     centerIconName = "num_123",
                     centerIconHeight = 16.dp,
                     isSpecialKey = true,
+                    showHints = prefs.showSwipeHints,
                     upText = "段首",
                     onTap = { bridge.openNumber() },
                     onUp = { bridge.paragraphHome() },
@@ -168,6 +171,7 @@ internal fun JiancaiStrokeLayout(
                     centerIconName = "lang_ch",
                     centerIconHeight = 16.dp,
                     isSpecialKey = true,
+                    showHints = prefs.showSwipeHints,
                     upText = "段尾",
                     onTap = { bridge.toggleChineseEnglish() },
                     onUp = { bridge.paragraphEnd() },
@@ -181,6 +185,7 @@ internal fun JiancaiStrokeLayout(
                     centerLabel = "！",
                     centerIconName = "punct_bang",
                     centerIconHeight = 16.dp,
+                    showHints = prefs.showSwipeHints,
                     upText = ",",
                     onTap = { bridge.commitText("！") },
                     onUp = { bridge.commitText(",") },
@@ -191,11 +196,11 @@ internal fun JiancaiStrokeLayout(
                 JiancaiSpaceKey(
                     modifier = Modifier.weight(272f),
                     isEnglish = false,
-                    topHint = "0",
+                    topHint = if (prefs.showSwipeHints) "0" else null,
                     onTap = { onKeyPress("space") },
                     onSwipeUp = { bridge.commitText("0") },
                     onCursorMove = callbacks.onCursorMove,
-                    onLongPressVoice = if (uiState.isSttEnabled) ({ bridge.beginVoiceHold() }) else null,
+                    onLongPressVoice = if (uiState.isSttEnabled && prefs.spaceLongPressVoice) ({ bridge.beginVoiceHold() }) else null,
                     onVoiceHoldEnd = { bridge.endVoiceHold() },
                     onVoiceHoldCancel = { bridge.cancelVoiceHold() },
                     onVoiceCancelArmedChange = { bridge.updateVoiceHoldCancelArmed(it) },
@@ -208,6 +213,7 @@ internal fun JiancaiStrokeLayout(
                     centerLabel = "？",
                     centerIconName = "punct_qmark",
                     centerIconHeight = 16.dp,
+                    showHints = prefs.showSwipeHints,
                     upText = ".",
                     onTap = { bridge.commitText("？") },
                     onUp = { bridge.commitText(".") },
@@ -221,6 +227,7 @@ internal fun JiancaiStrokeLayout(
                     centerIconName = "sym_code",
                     centerIconHeight = 16.dp,
                     isSpecialKey = true,
+                    showHints = prefs.showSwipeHints,
                     upText = "表情",
                     onTap = { bridge.openSymbol() },
                     onUp = { bridge.openEmoji() },
@@ -246,6 +253,7 @@ internal fun JiancaiStrokeLayout(
                 centerIconName = "clear_x",
                 centerIconHeight = 16.dp,
                 isSpecialKey = true,
+                showHints = prefs.showSwipeHints,
                 upText = "↑",
                 downText = "↓",
                 onTap = { bridge.clearAll() },
@@ -261,6 +269,7 @@ internal fun JiancaiStrokeLayout(
                 centerIconName = "enter_send",
                 centerIconHeight = 28.dp,
                 isSpecialKey = true,
+                showHints = prefs.showSwipeHints,
                 upText = "收起",
                 leftText = "换行",
                 onTap = { onKeyPress("enter") },
