@@ -32,16 +32,16 @@
 
 ## 如何跟随 CyIME 上游更新
 
-### 方式一：本地一键 Rebase（Windows PowerShell）
+### 方式一：本地一键 Merge 同步（Windows PowerShell）
 
 ```powershell
 .\scripts\sync_upstream.ps1
 ```
 
-如果上游修改了 `KeyboardView.kt` 的对应调用点，只需要解决极简 Hook 几行的冲突，随后执行 `git rebase --continue`。`ui/skin/jiancai/` 与 `assets/skins/jiancai/` 目录永远不会与上游产生合并冲突。
+如果上游修改了上述 9 个上游文件里的对应调用点，只需要解决极简 Hook 几行的冲突，随后执行 `git commit`。`ui/skin/jiancai/` 与 `assets/skins/jiancai/` 目录永远不会与上游产生合并冲突。
 
 ### 方式二：GitHub Fork 自动同步与云端编译 APK
 
 本分支附带工作流 `.github/workflows/jiancai-sync-build.yml`：
 1. 将本分支推送到你自己的 GitHub Fork 仓库（建议开启 Actions 读写权限）。
-2. 每周自动或手动点击 Actions 中的 **Jiancai Skin Sync & Build** -> **Run workflow**，会自动执行 `git rebase upstream/main`、运行单元测试并构建输出 Debug APK（Artifact 名 `cyime-jiancai-debug-apks`）。
+2. 每周自动或手动点击 Actions 中的 **Jiancai Skin Sync & Build** -> **Run workflow**（可按需勾选 `sync_upstream`），会自动执行 `git merge --no-edit upstream/main`、运行核心与简彩单元测试并构建输出 APK。

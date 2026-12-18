@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       sync_upstream:
-        description: 'Rebase onto Cyletix/CyIME main before building'
+        description: 'Merge upstream Cyletix/CyIME main before building'
         type: boolean
-        default: true
+        default: false
   schedule:
     # Weekly Monday 02:00 UTC check & build
     - cron: '0 2 * * 1'
@@ -38,12 +38,12 @@ jobs:
             git remote add upstream https://github.com/Cyletix/CyIME.git
           fi
           git fetch upstream main
-          if git rebase upstream/main; then
-            echo "Rebase onto upstream/main succeeded."
-            git push --force-with-lease origin HEAD:jiancai-skin
+          if git merge --no-edit upstream/main; then
+            echo "Merge from upstream/main succeeded."
+            git push origin HEAD:jiancai-skin
           else
-            git rebase --abort
-            echo "::error::Automatic rebase hit a conflict with upstream/main (likely in KeyboardView.kt / SettingsPreferences.kt / ThemeSettingsScreen.kt). Please resolve locally using scripts/sync_upstream.ps1."
+            git merge --abort
+            echo "::error::Automatic merge hit a conflict with upstream/main. Please resolve locally using scripts/sync_upstream.ps1 and check JIANCAI_SKIN.md."
             exit 1
           fi
 

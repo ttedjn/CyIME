@@ -35,10 +35,10 @@ try {
     Write-Host "Fetching $UpstreamRemote/$UpstreamBranch..."
     git fetch $UpstreamRemote $UpstreamBranch
 
-    Write-Host "Rebasing jiancai-skin onto $UpstreamRemote/$UpstreamBranch..."
-    git rebase "$UpstreamRemote/$UpstreamBranch"
+    Write-Host "Merging $UpstreamRemote/$UpstreamBranch into jiancai-skin..."
+    git merge --no-edit "$UpstreamRemote/$UpstreamBranch"
     if ($LASTEXITCODE -ne 0) {
-        Write-Warning "Rebase paused with conflicts. Resolve only the upstream hook files listed in JIANCAI_SKIN.md, then run 'git rebase --continue', or 'git rebase --abort' to restore."
+        Write-Warning "Merge paused with conflicts. Resolve only the upstream hook files listed in JIANCAI_SKIN.md, then run 'git commit', or 'git merge --abort' to restore."
         exit $LASTEXITCODE
     }
 
@@ -48,7 +48,7 @@ try {
         .\gradlew.bat assembleDebug --no-daemon
     }
 
-    Write-Host "Sync complete! If you maintain a GitHub fork, push with: git push --force-with-lease origin jiancai-skin"
+    Write-Host "Sync complete! If you maintain a GitHub fork, push with: git push origin jiancai-skin"
 }
 finally {
     Pop-Location
