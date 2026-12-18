@@ -1977,6 +1977,8 @@ fun KeyboardView(
                     ?: (previousBar as? CandidateBarState.AssociationOnly)?.candidates
                     ?: emptyList()
             } else emptyList()
+            val jiancaiHoldingIsComposing = holdingBar && previousBar is CandidateBarState.ChineseCandidates
+            val jiancaiHoldingIsAssociation = holdingBar && previousBar is CandidateBarState.AssociationOnly
 
             if (jiancaiSkinEnabled && !isHandwritingPage && arrangePreview == null && sentenceEdit == null) {
                 val preeditText = if (jiancaiComposingBar && !candidatePageExpanded) {
@@ -2297,6 +2299,8 @@ fun KeyboardView(
                             session = jiancaiSession,
                             candidateState = candidateState,
                             holdingWords = jiancaiHeldWords,
+                            holdingIsComposing = jiancaiHoldingIsComposing,
+                            holdingIsAssociation = jiancaiHoldingIsAssociation,
                             candidatePageExpanded = candidatePageExpanded,
                             onToggleExpandCandidates = {
                                 toolbarFeedback()
@@ -2892,6 +2896,9 @@ fun KeyboardView(
                                     onInk = ::updateCandidateStrokeInk,
                                 )
                             ) {
+                            if (jiancaiSkinEnabled) {
+                                jiancaiSession.voiceSpectrumProvider = { voiceSpectrumState.value }
+                            }
                             val jiancaiHandledMain = jiancaiSkinEnabled && !previewLetterLayout &&
                                 com.kingzcheung.xime.ui.skin.jiancai.JiancaiMainKeyboardSwitch(
                                     session = jiancaiSession,

@@ -1,6 +1,9 @@
 package com.kingzcheung.xime.ui.skin.jiancai
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.kingzcheung.xime.keyboard.GestureAction
 import com.kingzcheung.xime.keyboard.OverlayRoute
 import com.kingzcheung.xime.keyboard.PanelType
@@ -26,6 +29,11 @@ internal class JiancaiActionBridge(
     private val onKeyPress: (String) -> Unit,
     private val onOpenOverlay: (JiancaiOverlay) -> Unit,
 ) {
+    var voiceHoldActive by mutableStateOf(false)
+        private set
+    var voiceHoldCancelArmed by mutableStateOf(false)
+        private set
+
     fun pressSound(keyId: String) {
         callbacks.onKeyPressDown?.invoke(keyId)
     }
@@ -166,14 +174,28 @@ internal class JiancaiActionBridge(
         callbacks.onVoiceStickyToggle?.invoke()
         // 注意：uiStateProvider 来自上一次 Compose 重组快照，无法在 onVoiceStickyToggle 后同步读到新状态；
         // 直接返回 !wasVoiceActive，由 ImeKeyboardCallbacks.onVoiceHoldEnd/Cancel 内部读取实时的 service.uiState.value 决定是否收尾。
-        return !wasVoiceActive
+        val started = !wasVoiceActive
+        voiceHoldCancelArmed = false
+        voiceHoldActive = started
+        return started
+    }
+
+    fun updateVoiceHoldCancelArmed(armed: Boolean) {
+        voiceHoldCancelArmed = armed
+    }
+
+    fun resetVoiceHold() {
+        voiceHoldActive = false
+        voiceHoldCancelArmed = false
     }
 
     fun endVoiceHold() {
+        resetVoiceHold()
         callbacks.onVoiceHoldEnd?.invoke()
     }
 
     fun cancelVoiceHold() {
+        resetVoiceHold()
         callbacks.onVoiceHoldCancel?.invoke()
     }
 

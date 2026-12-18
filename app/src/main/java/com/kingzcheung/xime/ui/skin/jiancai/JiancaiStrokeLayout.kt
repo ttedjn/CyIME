@@ -198,6 +198,7 @@ internal fun JiancaiStrokeLayout(
                     onLongPressVoice = if (uiState.isSttEnabled) ({ bridge.beginVoiceHold() }) else null,
                     onVoiceHoldEnd = { bridge.endVoiceHold() },
                     onVoiceHoldCancel = { bridge.cancelVoiceHold() },
+                    onVoiceCancelArmedChange = { bridge.updateVoiceHoldCancelArmed(it) },
                     onPress = { bridge.pressSound("space") },
                     onRelease = { bridge.releaseSound("space") },
                 )

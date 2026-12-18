@@ -7,13 +7,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +35,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -36,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.keyboard.RepeatInput
 import com.kingzcheung.xime.ui.keyboard.KeyPressOrder
+import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputActions
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -50,6 +62,10 @@ import kotlin.math.abs
  * - 上滑可绑定“0”（九键）或“切换输入法”（英文 26 键 F25）；
  * - 长按不移动触发语音输入（F72）。
  */
+private val VoiceCancelKeyBrush: Brush = Brush.verticalGradient(
+    listOf(Color(0xFFE5534B), Color(0xFFC9413A)),
+)
+
 @Composable
 internal fun JiancaiSpaceKey(
     modifier: Modifier = Modifier,
@@ -63,6 +79,7 @@ internal fun JiancaiSpaceKey(
     onLongPressVoice: (() -> Boolean)? = null,
     onVoiceHoldEnd: (() -> Unit)? = null,
     onVoiceHoldCancel: (() -> Unit)? = null,
+    onVoiceCancelArmedChange: ((Boolean) -> Unit)? = null,
     onPress: (() -> Unit)? = null,
     onRelease: (() -> Unit)? = null,
     cornerRadius: Dp = JiancaiTokens.KeyCornerRadius,
@@ -71,12 +88,15 @@ internal fun JiancaiSpaceKey(
     val density = LocalDensity.current
     val view = LocalView.current
     val prefs = LocalKeyboardInputPreferences.current
+    val inputActions = LocalKeyboardInputActions.current
     val fontFamily = rememberJiancaiFont()
     val iconName = if (centerTextOverride != null) null else if (isEnglish) "space_en" else "space_cn"
     val iconBitmap = rememberJiancaiIcon(iconName)
 
     val pressedState = remember { mutableStateOf(false) }
     var cursorMoving by remember { mutableStateOf(false) }
+    var voiceHoldActive by remember { mutableStateOf(false) }
+    var voiceCancelArmedState by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val currentTap by rememberUpdatedState(onTap)
@@ -85,8 +105,17 @@ internal fun JiancaiSpaceKey(
     val currentVoice by rememberUpdatedState(onLongPressVoice)
     val currentVoiceEnd by rememberUpdatedState(onVoiceHoldEnd)
     val currentVoiceCancel by rememberUpdatedState(onVoiceHoldCancel)
+    val currentVoiceCancelArmedChange by rememberUpdatedState(onVoiceCancelArmedChange)
     val currentPress by rememberUpdatedState(onPress)
     val currentRelease by rememberUpdatedState(onRelease)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (voiceHoldActive) {
+                currentVoiceCancelArmedChange?.invoke(false)
+            }
+        }
+    }
 
     val cursorStepPx = with(density) { prefs.cursorStepDp.coerceIn(6f, 24f).dp.toPx() }
     val upThresholdPx = with(density) { JiancaiTokens.SWIPE_VERTICAL_DP.dp.toPx() }
@@ -131,6 +160,10 @@ internal fun JiancaiSpaceKey(
                             settled = true
                             view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                             startedVoiceHold = currentVoice?.invoke() == true
+                            if (startedVoiceHold) {
+                                voiceHoldActive = true
+                                voiceCancelArmedState = false
+                            }
                         }
                     } else null
 
@@ -164,6 +197,8 @@ internal fun JiancaiSpaceKey(
                                 val armed = dy < -upThresholdPx && abs(dy) > abs(dx) * 1.15f
                                 if (armed != voiceCancelArmed) {
                                     voiceCancelArmed = armed
+                                    voiceCancelArmedState = armed
+                                    currentVoiceCancelArmedChange?.invoke(armed)
                                     if (armed) view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                                 }
                                 change.consume()
@@ -194,6 +229,9 @@ internal fun JiancaiSpaceKey(
                             if (voiceCancelArmed) currentVoiceCancel?.invoke()
                             else currentVoiceEnd?.invoke()
                         }
+                        voiceHoldActive = false
+                        voiceCancelArmedState = false
+                        currentVoiceCancelArmedChange?.invoke(false)
                         pressedState.value = false
                         cursorMoving = false
                         currentRelease?.invoke()
@@ -209,7 +247,12 @@ internal fun JiancaiSpaceKey(
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
                 )
                 drawRoundRect(
-                    brush = if (pressedState.value) JiancaiTokens.PressedKeyBrush else restBrush,
+                    brush = when {
+                        voiceHoldActive && inputActions.isVoiceMode && voiceCancelArmedState -> VoiceCancelKeyBrush
+                        voiceHoldActive && inputActions.isVoiceMode -> JiancaiTokens.PressedKeyBrush
+                        pressedState.value -> JiancaiTokens.PressedKeyBrush
+                        else -> restBrush
+                    },
                     size = size,
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
                 )
@@ -237,8 +280,28 @@ internal fun JiancaiSpaceKey(
                 Box(Modifier.height(10.dp))
             }
 
+            val showVoiceHoldFace = voiceHoldActive && inputActions.isVoiceMode
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                if (cursorMoving) {
+                if (showVoiceHoldFace) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (voiceCancelArmedState) Icons.Default.Close else Icons.Default.Mic,
+                            contentDescription = if (voiceCancelArmedState) "松手取消语音输入" else "正在语音输入",
+                            tint = JiancaiTokens.TextPressed,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = if (voiceCancelArmedState) "松手取消" else "正在语音输入",
+                            color = JiancaiTokens.TextPressed,
+                            fontSize = 13.sp,
+                            fontFamily = fontFamily,
+                            maxLines = 1,
+                        )
+                    }
+                } else if (cursorMoving) {
                     Text(
                         text = "◀  移动光标  ▶",
                         color = JiancaiTokens.TextPressed,

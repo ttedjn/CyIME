@@ -281,6 +281,8 @@ internal fun JiancaiCandidateBar(
     candidateState: State<CandidateState>,
     bridge: JiancaiActionBridge,
     holdingWords: List<String> = emptyList(),
+    holdingIsComposing: Boolean = false,
+    holdingIsAssociation: Boolean = false,
     candidatePageExpanded: Boolean = false,
     onToggleExpandCandidates: (() -> Unit)? = null,
     onClearAssociation: (() -> Unit)? = null,
@@ -297,6 +299,10 @@ internal fun JiancaiCandidateBar(
     } else {
         cs.associationCandidates
     }
+    val holdingComposing = !hasCandidates && associationWords.isEmpty() &&
+        holdingWords.isNotEmpty() && holdingIsComposing
+    val holdingAssociation = !hasCandidates && associationWords.isEmpty() &&
+        holdingWords.isNotEmpty() && holdingIsAssociation
     val rawWords = when {
         hasCandidates -> cs.candidates
         associationWords.isNotEmpty() -> associationWords
@@ -351,16 +357,17 @@ internal fun JiancaiCandidateBar(
             }
         }
 
-        val showExpandAction = (hasCandidates || candidatePageExpanded) && onToggleExpandCandidates != null
-        val showClearAssocAction = !hasCandidates && !candidatePageExpanded &&
-            associationWords.isNotEmpty() && onClearAssociation != null
+        val showExpandAction = (hasCandidates || holdingComposing || candidatePageExpanded) &&
+            onToggleExpandCandidates != null
+        val showClearAssocAction = !hasCandidates && !holdingComposing && !candidatePageExpanded &&
+            (associationWords.isNotEmpty() || holdingAssociation) && onClearAssociation != null
 
         if (showExpandAction) {
             Box(
                 modifier = Modifier
                     .size(width = 38.dp, height = 40.dp)
                     .clip(CandidateItemShape)
-                    .clickable { onToggleExpandCandidates() },
+                    .clickable(enabled = hasCandidates || candidatePageExpanded) { onToggleExpandCandidates() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -375,7 +382,7 @@ internal fun JiancaiCandidateBar(
                 modifier = Modifier
                     .size(width = 38.dp, height = 40.dp)
                     .clip(CandidateItemShape)
-                    .clickable { onClearAssociation() },
+                    .clickable(enabled = associationWords.isNotEmpty()) { onClearAssociation() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

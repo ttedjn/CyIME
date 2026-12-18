@@ -2096,7 +2096,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             val emailSuffixesShown = EmailSuffixes.isSuggestionList(priorCandidates.associationCandidates)
             // Keep the old frame until the first double-pinyin result can replace it in one UI update.
             val deferAssociationClear = hardwareEvent == null && !isShifted && !mergedKey && !service.uiState.value.isAsciiMode &&
-                service.uiState.value.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN &&
+                (service.uiState.value.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN ||
+                    (SettingsPreferences.isJiancaiSkinEnabled(service) &&
+                        service.uiState.value.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN)) &&
                 key.length == 1 && key[0] in 'a'..'z' && !priorCandidates.isComposing && priorCandidates.inputText.isEmpty() &&
                 priorCandidates.associationCandidates.isNotEmpty() && !emailSuffixesShown &&
                 !priorCandidates.isShowingRecentClipboard && !priorCandidates.isDigitPhraseList

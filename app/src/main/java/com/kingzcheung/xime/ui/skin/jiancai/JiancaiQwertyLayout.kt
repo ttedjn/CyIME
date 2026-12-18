@@ -262,6 +262,7 @@ internal fun JiancaiQwertyLayout(
                     },
                     onVoiceHoldEnd = remember(bridge) { { bridge.endVoiceHold() } },
                     onVoiceHoldCancel = remember(bridge) { { bridge.cancelVoiceHold() } },
+                    onVoiceCancelArmedChange = remember(bridge) { { bridge.updateVoiceHoldCancelArmed(it) } },
                     onPress = remember(bridge) { { bridge.pressSound("space") } },
                     onRelease = remember(bridge) { { bridge.releaseSound("space") } },
                 )

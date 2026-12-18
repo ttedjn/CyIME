@@ -65,6 +65,7 @@ internal class JiancaiSkinSession(
     var currentUiState: KeyboardUiState = initialUiState
     var currentOnKeyPress: (String) -> Unit = initialOnKeyPress
     var currentKeyPressOverride: ((String) -> Unit)? = null
+    var voiceSpectrumProvider: () -> FloatArray = { FloatArray(0) }
     var overlay by mutableStateOf(JiancaiOverlay.NONE)
     val previewController = JiancaiSharedPreviewController()
 
@@ -106,11 +107,18 @@ internal fun rememberJiancaiSkinSession(
         if (page is KeyboardPage.Overlay || uiState.handwritingExpanded) {
             session.overlay = JiancaiOverlay.NONE
         }
+        session.bridge.resetVoiceHold()
         session.previewController.clear()
     }
     LaunchedEffect(uiState.inputSessionId, uiState.currentSchemaId) {
         session.overlay = JiancaiOverlay.NONE
+        session.bridge.resetVoiceHold()
         session.previewController.clear()
+    }
+    LaunchedEffect(uiState.isVoiceMode) {
+        if (!uiState.isVoiceMode && session.bridge.voiceHoldActive) {
+            session.bridge.resetVoiceHold()
+        }
     }
     return session
 }
@@ -120,6 +128,8 @@ internal fun JiancaiTopBar(
     session: JiancaiSkinSession,
     candidateState: State<CandidateState>,
     holdingWords: List<String> = emptyList(),
+    holdingIsComposing: Boolean = false,
+    holdingIsAssociation: Boolean = false,
     candidatePageExpanded: Boolean = false,
     onToggleExpandCandidates: (() -> Unit)? = null,
     onClearAssociation: (() -> Unit)? = null,
@@ -131,6 +141,8 @@ internal fun JiancaiTopBar(
         candidateState = candidateState,
         bridge = session.bridge,
         holdingWords = holdingWords,
+        holdingIsComposing = holdingIsComposing,
+        holdingIsAssociation = holdingIsAssociation,
         candidatePageExpanded = candidatePageExpanded,
         onToggleExpandCandidates = onToggleExpandCandidates,
         onClearAssociation = onClearAssociation,
@@ -142,18 +154,27 @@ internal fun JiancaiTopBar(
 
 @Composable
 private fun JiancaiPreviewHost(
-    previewController: JiancaiSharedPreviewController,
+    session: JiancaiSkinSession,
+    uiState: KeyboardUiState = session.currentUiState,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalJiancaiPreview provides previewController) {
+    CompositionLocalProvider(LocalJiancaiPreview provides session.previewController) {
         Box(
             modifier = modifier.onGloballyPositioned {
-                previewController.containerBounds = it.boundsInRoot()
+                session.previewController.containerBounds = it.boundsInRoot()
             },
         ) {
             content()
-            JiancaiSharedPreviewOverlay(controller = previewController)
+            JiancaiSharedPreviewOverlay(controller = session.previewController)
+            if (session.bridge.voiceHoldActive && uiState.isVoiceMode) {
+                JiancaiVoiceHoldOverlay(
+                    uiState = uiState,
+                    cancelArmed = session.bridge.voiceHoldCancelArmed,
+                    spectrumProvider = session.voiceSpectrumProvider,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
         }
     }
 }
@@ -189,7 +210,8 @@ internal fun JiancaiMainKeyboardSwitch(
     }
 
     JiancaiPreviewHost(
-        previewController = session.previewController,
+        session = session,
+        uiState = session.currentUiState,
         modifier = modifier,
     ) {
         when (session.overlay) {
@@ -263,7 +285,8 @@ internal fun JiancaiPanelSwitch(
     }
 
     JiancaiPreviewHost(
-        previewController = session.previewController,
+        session = session,
+        uiState = session.currentUiState,
         modifier = modifier,
     ) {
         when (session.overlay) {
@@ -306,7 +329,8 @@ internal fun JiancaiSymbolOverlaySwitch(
     modifier: Modifier = Modifier,
 ) {
     JiancaiPreviewHost(
-        previewController = session.previewController,
+        session = session,
+        uiState = session.currentUiState,
         modifier = modifier,
     ) {
         JiancaiSymbolLayout(
@@ -326,7 +350,8 @@ internal fun JiancaiEditOverlaySwitch(
     modifier: Modifier = Modifier,
 ) {
     JiancaiPreviewHost(
-        previewController = session.previewController,
+        session = session,
+        uiState = session.currentUiState,
         modifier = modifier,
     ) {
         JiancaiBaiduPanel(
@@ -352,7 +377,8 @@ internal fun JiancaiExpandedCandidatesSwitch(
     modifier: Modifier = Modifier,
 ) {
     JiancaiPreviewHost(
-        previewController = session.previewController,
+        session = session,
+        uiState = session.currentUiState,
         modifier = modifier,
     ) {
         JiancaiExpandedCandidatesPanel(
