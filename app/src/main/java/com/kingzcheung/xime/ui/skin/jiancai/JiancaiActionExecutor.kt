@@ -156,7 +156,7 @@ internal class JiancaiActionBridge(
         callbacks.onVoiceStickyToggle?.invoke()
     }
 
-    /** 长按空格开始按住说话；若本次成功拉起语音返回 true，松手时自动结束或取消语音工具栏。 */
+    /** 长按空格开始按住说话；若本次由空格拉起语音返回 true，松手时由 onVoiceHoldEnd/Cancel 依据实时 service 状态收尾。 */
     fun beginVoiceHold(): Boolean {
         onOpenOverlay(JiancaiOverlay.NONE)
         val wasVoiceActive = uiStateProvider().let { it.isVoiceMode || it.voiceSticky }
@@ -164,7 +164,9 @@ internal class JiancaiActionBridge(
             callbacks.onCommitCandidateBeforeModeChange?.invoke()
         }
         callbacks.onVoiceStickyToggle?.invoke()
-        return !wasVoiceActive && uiStateProvider().let { it.isVoiceMode || it.voiceSticky }
+        // 注意：uiStateProvider 来自上一次 Compose 重组快照，无法在 onVoiceStickyToggle 后同步读到新状态；
+        // 直接返回 !wasVoiceActive，由 ImeKeyboardCallbacks.onVoiceHoldEnd/Cancel 内部读取实时的 service.uiState.value 决定是否收尾。
+        return !wasVoiceActive
     }
 
     fun endVoiceHold() {

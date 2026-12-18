@@ -2297,6 +2297,23 @@ fun KeyboardView(
                             session = jiancaiSession,
                             candidateState = candidateState,
                             holdingWords = jiancaiHeldWords,
+                            candidatePageExpanded = candidatePageExpanded,
+                            onToggleExpandCandidates = {
+                                toolbarFeedback()
+                                if (candidatePageExpanded) {
+                                    viewModel.setCandidatePageExpanded(false)
+                                } else {
+                                    candidatePageOpening++
+                                    viewModel.setCandidatePageExpanded(true)
+                                    if (sentenceEdit == null && candidateBarState !is CandidateBarState.AssociationOnly) {
+                                        callbacks.onRequestExpandedCandidates?.invoke()
+                                    }
+                                }
+                            },
+                            onClearAssociation = {
+                                toolbarFeedback()
+                                callbacks.onClearAssociation?.invoke()
+                            },
                             onCandidateSelect = { index ->
                                 val resolved = if (callbacks.isCandidateSnapshotCurrent(cs)) index
                                     else callbacks.candidateMenu.updatedTapIndex(cs, index, false) ?: index

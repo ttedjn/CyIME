@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.KeyboardHide
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -279,6 +281,9 @@ internal fun JiancaiCandidateBar(
     candidateState: State<CandidateState>,
     bridge: JiancaiActionBridge,
     holdingWords: List<String> = emptyList(),
+    candidatePageExpanded: Boolean = false,
+    onToggleExpandCandidates: (() -> Unit)? = null,
+    onClearAssociation: (() -> Unit)? = null,
     onCandidateSelect: (Int) -> Unit,
     onAssociationSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -346,9 +351,45 @@ internal fun JiancaiCandidateBar(
             }
         }
 
+        val showExpandAction = (hasCandidates || candidatePageExpanded) && onToggleExpandCandidates != null
+        val showClearAssocAction = !hasCandidates && !candidatePageExpanded &&
+            associationWords.isNotEmpty() && onClearAssociation != null
+
+        if (showExpandAction) {
+            Box(
+                modifier = Modifier
+                    .size(width = 38.dp, height = 40.dp)
+                    .clip(CandidateItemShape)
+                    .clickable { onToggleExpandCandidates() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (candidatePageExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = if (candidatePageExpanded) "收起候选词" else "展开更多候选词",
+                    tint = JiancaiTokens.TextPrimary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        } else if (showClearAssocAction) {
+            Box(
+                modifier = Modifier
+                    .size(width = 38.dp, height = 40.dp)
+                    .clip(CandidateItemShape)
+                    .clickable { onClearAssociation() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = "关闭联想",
+                    tint = JiancaiTokens.HintText,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+        }
+
         Box(
             modifier = Modifier
-                .size(width = 44.dp, height = 40.dp)
+                .size(width = 38.dp, height = 40.dp)
                 .clip(CandidateItemShape)
                 .clickable { bridge.hideKeyboard() },
             contentAlignment = Alignment.Center,
@@ -357,7 +398,7 @@ internal fun JiancaiCandidateBar(
                 imageVector = Icons.Outlined.KeyboardHide,
                 contentDescription = "关闭输入法",
                 tint = JiancaiTokens.TextPrimary,
-                modifier = Modifier.size(21.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
