@@ -28,7 +28,7 @@ object InstallIntegrity {
         BuildConfig.SELF_SIGNER_SHA256.takeIf { it.length == 64 }?.lowercase()?.let(::add)
     }
 
-    const val DOWNLOAD_URL = "https://github.com/ttedjn/CyIME/releases"
+    const val DOWNLOAD_URL = "https://github.com/Cyletix/CyIME/releases"
 
     enum class Result {
         /** 作者签名。 */
