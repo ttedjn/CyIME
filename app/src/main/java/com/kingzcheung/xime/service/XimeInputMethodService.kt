@@ -7483,6 +7483,21 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     /**
+     * 剪贴板首项为纯文本（不含图片/文件 URI、HTML 富文本或 Intent）时直接返回文字，
+     * 供输入法 0ms 直接上屏，绕开目标应用未授予剪贴板权限时的等待延迟与微信定制输入框失效问题。
+     */
+    internal fun plainClipboardTextForPaste(): String? {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        return runCatching {
+            val clip = clipboard.primaryClip ?: return@runCatching null
+            if (clip.itemCount <= 0) return@runCatching null
+            val item = clip.getItemAt(0)
+            if (item.uri != null || !item.htmlText.isNullOrEmpty() || item.intent != null) return@runCatching null
+            item.text?.toString()?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
+    /**
      * 当前宿主是否支持英文候选的"回删替换"机制。
      *
      * 英文直接上屏模式下，选中候选词需要 deleteSurroundingText 回删已上屏编码再提交候选词；

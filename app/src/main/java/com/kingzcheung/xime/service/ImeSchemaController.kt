@@ -664,8 +664,19 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
             if (accepted) service.hideClipboardSuggestionsAfterPaste()
             return
         }
+        // 简彩皮肤下，纯文本剪贴板直接由输入法 0ms 上屏（避开未授剪贴板权限导致的等待延迟与微信失效）；
+        // 图片/URI/富文本仍走下方 EditorPaste 交给宿主处理。
+        if (com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreferences.isSkinEnabled(service)) {
+            val directText = if (plain) service.clipboardTextForPaste() else service.plainClipboardTextForPaste()
+            if (directText != null) {
+                service.commitPastedText(directText)
+                service.hideClipboardSuggestionsAfterPaste()
+                return
+            }
+        }
         val session = service.uiState.value.inputSessionId
-        val pasted = editorPaste.paste(connection, plain) {
+        val pkg = service.currentInputEditorInfo?.packageName
+        val pasted = editorPaste.paste(connection, plain, packageName = pkg) {
             service.currentInputConnection === connection && service.uiState.value.inputSessionId == session &&
                 !service.uiState.value.inputTarget.isInternal && !service.candidateState.value.isComposing
         }

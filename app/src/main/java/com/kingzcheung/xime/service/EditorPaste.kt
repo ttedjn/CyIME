@@ -39,6 +39,7 @@ internal class EditorPaste(
         val connection: InputConnection,
         val clip: String,
         val before: Snapshot,
+        val packageName: String?,
         val stillCurrent: () -> Boolean,
     ) : Runnable {
         override fun run() {
@@ -50,6 +51,7 @@ internal class EditorPaste(
                 after == null -> log("menu=true unreadable after")
                 after != before -> Unit // 应用自己粘上了（或用户已经接着改了），什么都不做。
                 else -> {
+                    if (!packageName.isNullOrEmpty()) rememberDirectCommitPackage(packageName)
                     commit(clip)
                     log("menu=true unchanged after ${CHECK_MS}ms, committed ${clip.length} chars")
                 }
@@ -58,14 +60,38 @@ internal class EditorPaste(
     }
 
     private var pending: Check? = null
+    /** 本次会话中已确认“宿主接了粘贴却没贴上”的包名（如被关了剪贴板权限），后续纯文字粘贴直接由输入法 0ms 上屏。 */
+    private val directCommitPackages = LinkedHashSet<String>()
+
+    private fun rememberDirectCommitPackage(pkg: String) {
+        if (pkg in directCommitPackages) return
+        if (directCommitPackages.size >= MAX_DIRECT_PACKAGES) {
+            val it = directCommitPackages.iterator()
+            if (it.hasNext()) {
+                it.next()
+                it.remove()
+            }
+        }
+        directCommitPackages.add(pkg)
+    }
 
     /**
      * 粘贴一次。[stillCurrent] 在补上屏前再确认一次还是同一个输入框、没在打拼音。
      * 返回 true：已经粘上（应用接了，或输入法上屏了）；false：剪贴板里没有文字、应用也不接。
      */
-    fun paste(connection: InputConnection, plain: Boolean, stillCurrent: () -> Boolean): Boolean {
+    fun paste(
+        connection: InputConnection,
+        plain: Boolean,
+        packageName: String? = null,
+        stillCurrent: () -> Boolean,
+    ): Boolean {
         flush()
         val clip = runCatching { readClipboardText() }.getOrNull()?.takeIf { it.isNotEmpty() }
+        if (clip != null && !packageName.isNullOrEmpty() && packageName in directCommitPackages) {
+            commit(clip)
+            log("direct=cached committed ${clip.length} chars")
+            return true
+        }
         val before = if (clip != null) read(connection) else null
         val menu = if (plain) android.R.id.pasteAsPlainText else android.R.id.paste
         val accepted = runCatching { connection.performContextMenuAction(menu) }.getOrDefault(false)
@@ -82,7 +108,7 @@ internal class EditorPaste(
             if (clip != null) log("menu=true unreadable before")
             return true
         }
-        val check = Check(connection, clip, before, stillCurrent)
+        val check = Check(connection, clip, before, packageName, stillCurrent)
         pending = check
         schedule(CHECK_MS, check)
         return true
@@ -111,7 +137,8 @@ internal class EditorPaste(
          * 应用自己粘贴：普通输入框在同一次调用里就粘完，WebView 要绕一趟网页进程，一般几十毫秒。
          * 等太短会和应用的粘贴叠成两遍，等太长在粘不上的框里看得出停顿；只在粘不上的框里才等这一下。
          */
-        const val CHECK_MS = 400L
+        const val CHECK_MS = 180L
+        private const val MAX_DIRECT_PACKAGES = 64
         private const val SURROUNDING = 256
     }
 }

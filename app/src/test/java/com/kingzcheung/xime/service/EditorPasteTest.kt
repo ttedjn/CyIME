@@ -157,4 +157,30 @@ class EditorPasteTest {
         assertEquals(1, committed.size)
         assertEquals(1, scheduled.size)
     }
+
+    @Test fun `package that needed fallback commits directly on subsequent paste`() {
+        val field = Field("你好").apply { onPaste = {} }
+        assertTrue(paste.paste(field.ic, plain = false, packageName = "com.tencent.mm") { current })
+        runChecks()
+        assertEquals(listOf("剪贴板文字"), committed)
+        clearInvocations(field.ic)
+
+        assertTrue(paste.paste(field.ic, plain = false, packageName = "com.tencent.mm") { current })
+        assertEquals(listOf("剪贴板文字", "剪贴板文字"), committed)
+        assertTrue(scheduled.isEmpty())
+        verify(field.ic, never()).performContextMenuAction(any())
+    }
+
+    @Test fun `direct commit package still defers image or empty clipboard to host`() {
+        val field = Field("你好").apply { onPaste = {} }
+        paste.paste(field.ic, plain = false, packageName = "com.tencent.mm") { current }
+        runChecks()
+        committed.clear()
+        clearInvocations(field.ic)
+
+        clip = null
+        assertTrue(paste.paste(field.ic, plain = false, packageName = "com.tencent.mm") { current })
+        verify(field.ic).performContextMenuAction(android.R.id.paste)
+        assertTrue(committed.isEmpty())
+    }
 }
