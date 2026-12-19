@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -264,6 +265,7 @@ internal fun JiancaiSpaceKey(
                 }
             }
             .padding(visualPadding)
+            .graphicsLayer()
             .drawBehind {
                 drawRoundRect(
                     color = JiancaiTokens.KeyShadow,
@@ -483,6 +485,7 @@ internal fun JiancaiDeleteKey(
                 }
             }
             .padding(visualPadding)
+            .graphicsLayer()
             .drawBehind {
                 drawRoundRect(
                     color = JiancaiTokens.KeyShadow,

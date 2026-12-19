@@ -27,15 +27,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -99,6 +100,8 @@ internal fun JiancaiPreeditPopup(
         var anchorX: Int = 0,
         var anchorY: Int = 0,
         var hasAnchor: Boolean = false,
+        var lastPreedit: String = "",
+        var lastShowPreedit: Boolean = false,
     ) {
         val scrollEndRunnable = Runnable {
             val child = scrollView.getChildAt(0)
@@ -230,21 +233,29 @@ internal fun JiancaiPreeditPopup(
 
     fun syncPopup() {
         if (!showPreedit) {
-            if (holder.popup.isShowing) {
-                runCatching { holder.popup.dismiss() }
+            if (holder.lastShowPreedit || holder.popup.isShowing) {
+                holder.lastShowPreedit = false
+                if (holder.popup.isShowing) {
+                    runCatching { holder.popup.dismiss() }
+                }
             }
             return
         }
-        if (holder.textView.text != preedit) {
+        val textChanged = holder.lastPreedit != preedit
+        if (textChanged) {
+            holder.lastPreedit = preedit
             holder.textView.text = preedit
-            holder.scrollView.removeCallbacks(holder.scrollEndRunnable)
-            holder.scrollView.post(holder.scrollEndRunnable)
+            if (preedit.length > 6) {
+                holder.scrollView.removeCallbacks(holder.scrollEndRunnable)
+                holder.scrollView.post(holder.scrollEndRunnable)
+            }
         }
+        holder.lastShowPreedit = true
         if (!holder.hasAnchor || hostView.windowToken == null || !hostView.isAttachedToWindow) return
-        val targetX = holder.anchorX
-        val targetY = holder.anchorY - tabHeightPx
-        runCatching {
-            if (!holder.popup.isShowing) {
+        if (!holder.popup.isShowing) {
+            val targetX = holder.anchorX
+            val targetY = holder.anchorY - tabHeightPx
+            runCatching {
                 holder.popup.showAtLocation(hostView, Gravity.NO_GRAVITY, targetX, targetY)
             }
         }
@@ -280,6 +291,14 @@ internal fun JiancaiPreeditPopup(
  * - 选词后等待联想候选的短暂空窗期（holdingBar）继续稳住当前简彩候选内容，绝不闪回原版 UI；
  * - 右上角点击直接关闭输入法。
  */
+private class CandidateClickHolder(
+    var bridge: JiancaiActionBridge,
+    var hasCandidates: Boolean,
+    var hasAssociation: Boolean,
+    var onCandidateSelect: (Int) -> Unit,
+    var onAssociationSelect: (Int) -> Unit,
+)
+
 @Composable
 internal fun JiancaiCandidateBar(
     candidateState: State<CandidateState>,
@@ -297,6 +316,7 @@ internal fun JiancaiCandidateBar(
     val cs = candidateState.value
     val fontFamily = rememberJiancaiFont()
     val scrollState = rememberScrollState()
+    val scrollResetScope = rememberCoroutineScope()
     val hasCandidates = cs.candidates.isNotEmpty() || cs.isComposing || cs.inputText.isNotEmpty()
     val associationWords = remember(cs.showsTypedEnglishWord, cs.pendingEnglishText, cs.associationCandidates) {
         if (cs.showsTypedEnglishWord) {
@@ -305,22 +325,35 @@ internal fun JiancaiCandidateBar(
             cs.associationCandidates
         }
     }
-    val holdingComposing = !hasCandidates && associationWords.isEmpty() &&
+    val hasAssociation = associationWords.isNotEmpty()
+    val clickHolder = remember {
+        CandidateClickHolder(bridge, hasCandidates, hasAssociation, onCandidateSelect, onAssociationSelect)
+    }
+    clickHolder.bridge = bridge
+    clickHolder.hasCandidates = hasCandidates
+    clickHolder.hasAssociation = hasAssociation
+    clickHolder.onCandidateSelect = onCandidateSelect
+    clickHolder.onAssociationSelect = onAssociationSelect
+
+    val holdingComposing = !hasCandidates && !hasAssociation &&
         holdingWords.isNotEmpty() && holdingIsComposing
-    val holdingAssociation = !hasCandidates && associationWords.isEmpty() &&
+    val holdingAssociation = !hasCandidates && !hasAssociation &&
         holdingWords.isNotEmpty() && holdingIsAssociation
     val rawWords = when {
         hasCandidates -> cs.candidates
-        associationWords.isNotEmpty() -> associationWords
+        hasAssociation -> associationWords
         else -> holdingWords
     }
     val visibleWords = remember(rawWords) {
         if (rawWords.size > 30) rawWords.take(30) else rawWords
     }
-
-    LaunchedEffect(visibleWords) {
-        if (scrollState.value != 0) {
-            scrollState.scrollTo(0)
+    val lastWordsHolder = remember { arrayOfNulls<List<String>>(1) }
+    SideEffect {
+        if (lastWordsHolder[0] !== visibleWords) {
+            lastWordsHolder[0] = visibleWords
+            if (scrollState.value != 0) {
+                scrollResetScope.launch { scrollState.scrollTo(0) }
+            }
         }
     }
 
@@ -340,17 +373,26 @@ internal fun JiancaiCandidateBar(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val itemEnabled = hasCandidates || hasAssociation
             visibleWords.forEachIndexed { idx, word ->
                 key(idx) {
                     val isFirst = idx == 0 && hasCandidates
+                    val onClick = remember(clickHolder, idx) {
+                        {
+                            clickHolder.bridge.pressSound("cand_$idx")
+                            if (clickHolder.hasCandidates) clickHolder.onCandidateSelect(idx)
+                            else clickHolder.onAssociationSelect(idx)
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .clip(CandidateItemShape)
-                            .clickable(enabled = hasCandidates || associationWords.isNotEmpty()) {
-                                bridge.pressSound("cand_$idx")
-                                if (hasCandidates) onCandidateSelect(idx) else onAssociationSelect(idx)
-                            }
+                            .clickable(
+                                interactionSource = null,
+                                indication = null,
+                                enabled = itemEnabled,
+                                onClick = onClick,
+                            )
                             .padding(horizontal = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {

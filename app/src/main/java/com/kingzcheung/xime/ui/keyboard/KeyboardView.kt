@@ -2388,7 +2388,7 @@ fun KeyboardView(
                 inlineSuggestions = if (barPage is KeyboardPage.Overlay) emptyList<Any>() else inlineSuggestions,
                 showPreeditPreview = !jiancaiSkinEnabled && preeditEditSession == null,
                 inlinePreeditEditor = drawPreeditEditor,
-                onEditPreedit = if (liveGlide == null && englishGlide == null && glideCandidatePreview.value.isEmpty() && !state.isAsciiMode && !isHandwritingPage &&
+                onEditPreedit = if (!jiancaiSkinEnabled && liveGlide == null && englishGlide == null && glideCandidatePreview.value.isEmpty() && !state.isAsciiMode && !isHandwritingPage &&
                     com.kingzcheung.xime.rime.PinyinEditBuffer.supports(state.currentSchemaId) &&
                     callbacks.onOpenPreeditEditor != null) ({ letters: Int? ->
                     // 点在拼音哪里，打开后光标就放在哪里（排在打开之后执行，和打开前按的方向键同一条队列）。
@@ -2398,13 +2398,10 @@ fun KeyboardView(
             )
             }
             if (jiancaiSkinEnabled) {
+                val zeroLayoutModifier = remember { Modifier.layout { _, _ -> layout(0, 0) {} } }
                 Box(modifier = Modifier.fillMaxWidth()) {
                     renderNativeCandidateBar(
-                        if (jiancaiComposingBar) {
-                            Modifier.layout { _, _ -> layout(0, 0) {} }
-                        } else {
-                            Modifier
-                        }
+                        if (jiancaiComposingBar) zeroLayoutModifier else Modifier
                     )
                     if (jiancaiComposingBar) {
                         com.kingzcheung.xime.ui.skin.jiancai.JiancaiTopBar(

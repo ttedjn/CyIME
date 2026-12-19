@@ -11,13 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -36,6 +35,7 @@ import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.t9Delete
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 
+@Immutable
 private data class JiancaiT9DigitSpec(
     val digit: String,
     val centerDisplay: String,
@@ -151,11 +151,13 @@ internal fun JiancaiT9Layout(
                         .background(JiancaiTokens.KeySpecialBg),
                 ) {
                     if (isComposingDigits && options.isNotEmpty()) {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(vertical = 3.dp),
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(vertical = 3.dp),
                         ) {
-                            items(options) { opt ->
+                            options.forEach { opt ->
                                 val isSelected = selectedOption?.pinyin == opt.pinyin && selectedOption.digitLength == opt.digitLength
                                 Box(
                                     modifier = Modifier
@@ -216,38 +218,14 @@ internal fun JiancaiT9Layout(
                     T9_GRID_SPECS.forEach { rowSpecs ->
                         Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
                             rowSpecs.forEach { spec ->
-                                val downLabel = spec.downLetter?.uppercase() ?: when (spec.downActionId) {
-                                    "clipboard" -> "历史"
-                                    "select_all" -> "全选"
-                                    "cut" -> "剪切"
-                                    "copy" -> "复制"
-                                    "paste" -> "粘贴"
-                                    else -> spec.downSymbol
-                                }
-                                JiancaiKeyCap(
-                                    modifier = Modifier.weight(1f),
-                                    centerLabel = spec.centerDisplay,
-                                    centerFontSize = if (spec.digit == "1") 16.sp else 18.sp,
-                                    topHint = spec.digit,
-                                    bottomHint = if (spec.downActionId != null) downLabel else null,
+                                JiancaiT9DigitKey(
+                                    spec = spec,
                                     showHints = prefs.showSwipeHints,
-                                    freeDirection = true,
-                                    upText = spec.digit,
-                                    downText = downLabel,
-                                    leftText = spec.leftLetter?.uppercase(),
-                                    rightText = spec.rightLetter?.uppercase(),
-                                    longPressItems = spec.flickItems,
-                                    onTap = { tapDigit(spec.digit) },
-                                    onUp = { bridge.commitText(spec.digit) },
-                                    onDown = if (downLabel != null) ({ dispatchDown(spec) }) else null,
-                                    onLeft = spec.leftLetter?.let { l -> { flickLetter(l) } },
-                                    onRight = spec.rightLetter?.let { r -> { flickLetter(r) } },
-                                    onLongPressSelect = { chosen ->
-                                        if (chosen in "0".."9") bridge.commitText(chosen)
-                                        else flickLetter(chosen.lowercase())
-                                    },
-                                    onPress = { bridge.pressSound(spec.digit) },
-                                    onRelease = { bridge.releaseSound(spec.digit) },
+                                    bridge = bridge,
+                                    tapDigit = tapDigit,
+                                    flickLetter = flickLetter,
+                                    dispatchDown = dispatchDown,
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
@@ -265,10 +243,10 @@ internal fun JiancaiT9Layout(
                     isSpecialKey = true,
                     showHints = prefs.showSwipeHints,
                     upText = "段首",
-                    onTap = { bridge.openNumber() },
-                    onUp = { bridge.paragraphHome() },
-                    onPress = { bridge.pressSound("number") },
-                    onRelease = { bridge.releaseSound("number") },
+                    onTap = remember(bridge) { { bridge.openNumber() } },
+                    onUp = remember(bridge) { { _: String -> bridge.paragraphHome() } },
+                    onPress = remember(bridge) { { bridge.pressSound("number") } },
+                    onRelease = remember(bridge) { { bridge.releaseSound("number") } },
                 )
 
                 JiancaiKeyCap(
@@ -279,11 +257,11 @@ internal fun JiancaiT9Layout(
                     isSpecialKey = true,
                     showHints = prefs.showSwipeHints,
                     upText = "段尾",
-                    onTap = { bridge.toggleChineseEnglish() },
-                    onUp = { bridge.paragraphEnd() },
-                    onLongPress = { bridge.openSchemaList() },
-                    onPress = { bridge.pressSound("ime_switch") },
-                    onRelease = { bridge.releaseSound("ime_switch") },
+                    onTap = remember(bridge) { { bridge.toggleChineseEnglish() } },
+                    onUp = remember(bridge) { { _: String -> bridge.paragraphEnd() } },
+                    onLongPress = remember(bridge) { { bridge.openSchemaList() } },
+                    onPress = remember(bridge) { { bridge.pressSound("ime_switch") } },
+                    onRelease = remember(bridge) { { bridge.releaseSound("ime_switch") } },
                 )
 
                 if (!isEnglish) {
@@ -295,10 +273,10 @@ internal fun JiancaiT9Layout(
                         isSpecialKey = false,
                         showHints = prefs.showSwipeHints,
                         upText = ",",
-                        onTap = { bridge.commitText("！") },
-                        onUp = { bridge.commitText(",") },
-                        onPress = { bridge.pressSound("!") },
-                        onRelease = { bridge.releaseSound("!") },
+                        onTap = remember(bridge) { { bridge.commitText("！") } },
+                        onUp = remember(bridge) { { _: String -> bridge.commitText(",") } },
+                        onPress = remember(bridge) { { bridge.pressSound("!") } },
+                        onRelease = remember(bridge) { { bridge.releaseSound("!") } },
                     )
                 }
 
@@ -322,10 +300,10 @@ internal fun JiancaiT9Layout(
                         isSpecialKey = false,
                         showHints = prefs.showSwipeHints,
                         upText = ".",
-                        onTap = { bridge.commitText("？") },
-                        onUp = { bridge.commitText(".") },
-                        onPress = { bridge.pressSound("?") },
-                        onRelease = { bridge.releaseSound("?") },
+                        onTap = remember(bridge) { { bridge.commitText("？") } },
+                        onUp = remember(bridge) { { _: String -> bridge.commitText(".") } },
+                        onPress = remember(bridge) { { bridge.pressSound("?") } },
+                        onRelease = remember(bridge) { { bridge.releaseSound("?") } },
                     )
                 }
 
@@ -338,11 +316,11 @@ internal fun JiancaiT9Layout(
                     showHints = prefs.showSwipeHints,
                     upText = "表情",
                     leftText = "面板",
-                    onTap = { bridge.openSymbol() },
-                    onUp = { bridge.openEmoji() },
-                    onLeft = { bridge.openBaiduPanel() },
-                    onPress = { bridge.pressSound("symbol") },
-                    onRelease = { bridge.releaseSound("symbol") },
+                    onTap = remember(bridge) { { bridge.openSymbol() } },
+                    onUp = remember(bridge) { { _: String -> bridge.openEmoji() } },
+                    onLeft = remember(bridge) { { bridge.openBaiduPanel() } },
+                    onPress = remember(bridge) { { bridge.pressSound("symbol") } },
+                    onRelease = remember(bridge) { { bridge.releaseSound("symbol") } },
                 )
             }
         }
@@ -351,14 +329,16 @@ internal fun JiancaiT9Layout(
         Column(modifier = Modifier.weight(153f).fillMaxHeight()) {
             JiancaiDeleteKey(
                 modifier = Modifier.fillMaxWidth().weight(1f),
-                onDelete = {
-                    if (isEnglish) onKeyPress("delete")
-                    else t9Delete(controller, callbacks, onKeyPress)
+                onDelete = remember(isEnglish, controller, callbacks, onKeyPress) {
+                    {
+                        if (isEnglish) onKeyPress("delete")
+                        else t9Delete(controller, callbacks, onKeyPress)
+                    }
                 },
-                onLeft = { bridge.commitText("（）") },
-                onUp = { bridge.selectAll() },
-                onPress = { bridge.pressSound("delete") },
-                onRelease = { bridge.releaseSound("delete") },
+                onLeft = remember(bridge) { { bridge.commitText("（）") } },
+                onUp = remember(bridge) { { bridge.selectAll() } },
+                onPress = remember(bridge) { { bridge.pressSound("delete") } },
+                onRelease = remember(bridge) { { bridge.releaseSound("delete") } },
             )
 
             JiancaiKeyCap(
@@ -371,12 +351,12 @@ internal fun JiancaiT9Layout(
                 upText = "剪切",
                 downText = "粘贴",
                 leftText = "“”",
-                onTap = { bridge.clearAll() },
-                onUp = { bridge.cut() },
-                onDown = { bridge.paste() },
-                onLeft = { bridge.commitText("“”") },
-                onPress = { bridge.pressSound("clear") },
-                onRelease = { bridge.releaseSound("clear") },
+                onTap = remember(bridge) { { bridge.clearAll() } },
+                onUp = remember(bridge) { { _: String -> bridge.cut() } },
+                onDown = remember(bridge) { { _: String -> bridge.paste() } },
+                onLeft = remember(bridge) { { bridge.commitText("“”") } },
+                onPress = remember(bridge) { { bridge.pressSound("clear") } },
+                onRelease = remember(bridge) { { bridge.releaseSound("clear") } },
             )
 
             JiancaiKeyCap(
@@ -388,14 +368,71 @@ internal fun JiancaiT9Layout(
                 showHints = prefs.showSwipeHints,
                 upText = "历史",
                 leftText = "换行",
-                onTap = { onKeyPress("enter") },
-                onUp = { bridge.openClipboard() },
-                onLeft = { bridge.newline() },
-                onPress = { bridge.pressSound("enter") },
-                onRelease = { bridge.releaseSound("enter") },
+                onTap = remember(onKeyPress) { { onKeyPress("enter") } },
+                onUp = remember(bridge) { { _: String -> bridge.openClipboard() } },
+                onLeft = remember(bridge) { { bridge.newline() } },
+                onPress = remember(bridge) { { bridge.pressSound("enter") } },
+                onRelease = remember(bridge) { { bridge.releaseSound("enter") } },
             )
         }
     }
+}
+
+@Composable
+private fun JiancaiT9DigitKey(
+    spec: JiancaiT9DigitSpec,
+    showHints: Boolean,
+    bridge: JiancaiActionBridge,
+    tapDigit: (String) -> Unit,
+    flickLetter: (String) -> Unit,
+    dispatchDown: (JiancaiT9DigitSpec) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val downLabel = remember(spec) {
+        spec.downLetter?.uppercase() ?: when (spec.downActionId) {
+            "clipboard" -> "历史"
+            "select_all" -> "全选"
+            "cut" -> "剪切"
+            "copy" -> "复制"
+            "paste" -> "粘贴"
+            else -> spec.downSymbol
+        }
+    }
+    val leftText = remember(spec) { spec.leftLetter?.uppercase() }
+    val rightText = remember(spec) { spec.rightLetter?.uppercase() }
+    JiancaiKeyCap(
+        modifier = modifier,
+        centerLabel = spec.centerDisplay,
+        centerFontSize = if (spec.digit == "1") 16.sp else 18.sp,
+        topHint = spec.digit,
+        bottomHint = if (spec.downActionId != null) downLabel else null,
+        showHints = showHints,
+        freeDirection = true,
+        upText = spec.digit,
+        downText = downLabel,
+        leftText = leftText,
+        rightText = rightText,
+        longPressItems = spec.flickItems,
+        onTap = remember(spec, tapDigit) { { tapDigit(spec.digit) } },
+        onUp = remember(spec, bridge) { { _: String -> bridge.commitText(spec.digit) } },
+        onDown = remember(spec, downLabel, dispatchDown) {
+            if (downLabel != null) ({ _: String -> dispatchDown(spec) }) else null
+        },
+        onLeft = remember(spec, flickLetter) {
+            spec.leftLetter?.let { l -> { flickLetter(l) } }
+        },
+        onRight = remember(spec, flickLetter) {
+            spec.rightLetter?.let { r -> { flickLetter(r) } }
+        },
+        onLongPressSelect = remember(bridge, flickLetter) {
+            { chosen: String ->
+                if (chosen in "0".."9") bridge.commitText(chosen)
+                else flickLetter(chosen.lowercase())
+            }
+        },
+        onPress = remember(spec, bridge) { { bridge.pressSound(spec.digit) } },
+        onRelease = remember(spec, bridge) { { bridge.releaseSound(spec.digit) } },
+    )
 }
 
 /**

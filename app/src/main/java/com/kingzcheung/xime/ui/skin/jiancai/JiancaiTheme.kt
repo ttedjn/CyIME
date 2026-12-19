@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -430,11 +431,16 @@ internal class JiancaiPressBubbleDrawable(
     private var letterBitmap: Bitmap? = null
     private var lastKeyBounds: Rect = Rect.Zero
     private var lastContainerBounds: Rect = Rect.Zero
+    private var cachedOriginX = 0f
+    private var cachedOriginY = 0f
+    private var hasCachedOrigin = false
+    private var originDirty = true
     private var lastShaderTop = Float.NaN
     private var lastShaderBottom = Float.NaN
 
     fun anchorTo(coordinates: LayoutCoordinates) {
         anchor = coordinates
+        originDirty = true
     }
 
     fun show(label: String, letterBitmap: Bitmap?, keyBounds: Rect, containerBounds: Rect) {
@@ -446,6 +452,9 @@ internal class JiancaiPressBubbleDrawable(
             lastKeyBounds == keyBounds && lastContainerBounds == containerBounds
         ) {
             return
+        }
+        if (lastContainerBounds != containerBounds) {
+            originDirty = true
         }
         val origin = currentOrigin() ?: run {
             hide()
@@ -492,14 +501,22 @@ internal class JiancaiPressBubbleDrawable(
     }
 
     private fun currentOrigin(): Offset? {
-        val coords = anchor?.takeIf { it.isAttached } ?: return null
+        val coords = anchor?.takeIf { it.isAttached } ?: run {
+            originDirty = true
+            hasCachedOrigin = false
+            return null
+        }
+        if (!originDirty && hasCachedOrigin) {
+            return Offset(cachedOriginX, cachedOriginY)
+        }
         val inRoot = coords.findRootCoordinates().localPositionOf(coords, Offset.Zero)
         composeView.getLocationInWindow(composeLoc)
         host.getLocationInWindow(hostLoc)
-        return Offset(
-            composeLoc[0] - hostLoc[0] + inRoot.x,
-            composeLoc[1] - hostLoc[1] + inRoot.y,
-        )
+        cachedOriginX = composeLoc[0] - hostLoc[0] + inRoot.x
+        cachedOriginY = composeLoc[1] - hostLoc[1] + inRoot.y
+        hasCachedOrigin = true
+        originDirty = false
+        return Offset(cachedOriginX, cachedOriginY)
     }
 
     override fun draw(canvas: AndroidCanvas) {
@@ -841,7 +858,6 @@ internal fun JiancaiKeyCap(
         stableUp, stableDown, stableLeft, stableRight,
         stableLongPress, stableLongPressSelect,
         longPressItems, longPressCenterItems, longPressTimeoutMillis, longPressBubbleText, freeDirection,
-        boundsHolder.rect.width,
     ) {
         KeyGestureActions(
             text = centerLabel,
@@ -891,6 +907,7 @@ internal fun JiancaiKeyCap(
                 detectExclusiveKeyGestures(reserveDragForGlide = reserveDragForGlide) { currentActions }
             }
             .padding(visualPadding)
+            .graphicsLayer()
             .drawBehind {
                 drawRoundRect(
                     color = JiancaiTokens.KeyShadow,
