@@ -66,6 +66,22 @@ private val VoiceCancelKeyBrush: Brush = Brush.verticalGradient(
     listOf(Color(0xFFE5534B), Color(0xFFC9413A)),
 )
 
+/**
+ * 空格键松手时是否应判定为“点按输入空格”：
+ * - 任一方向（水平或垂直）曾超出 slop 或本次抬手位移超出 slop，一律视为滑动（如上滑切应用/返回桌面、横滑移光标），不输入空格；
+ * - 若抬手/移动事件已被系统手势或上层消费，同样取消空格点击。
+ */
+internal fun shouldTapSpaceOnRelease(
+    moved: Boolean,
+    dx: Float,
+    dy: Float,
+    slopPx: Float,
+    consumed: Boolean,
+): Boolean {
+    if (consumed || moved) return false
+    return abs(dx) < slopPx && abs(dy) < slopPx
+}
+
 @Composable
 internal fun JiancaiSpaceKey(
     modifier: Modifier = Modifier,
@@ -147,7 +163,7 @@ internal fun JiancaiSpaceKey(
                     var prevX = down.position.x
 
                     val pressOrder = KeyPressOrder.begin {
-                        if (!settled && !cursorTriggered && !upTriggered && !voiceTriggered) {
+                        if (!settled && !moved && !cursorTriggered && !upTriggered && !voiceTriggered) {
                             settled = true
                             currentTap()
                         }
@@ -171,6 +187,7 @@ internal fun JiancaiSpaceKey(
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.isConsumed) break
                             if (!change.pressed) {
                                 change.consume()
                                 if (!settled) {
@@ -178,7 +195,13 @@ internal fun JiancaiSpaceKey(
                                     when {
                                         upTriggered -> currentSwipeUp?.invoke()
                                         cursorTriggered -> Unit
-                                        !moved || abs(change.position.x - down.position.x) < slopPx -> {
+                                        shouldTapSpaceOnRelease(
+                                            moved = moved,
+                                            dx = change.position.x - down.position.x,
+                                            dy = change.position.y - down.position.y,
+                                            slopPx = slopPx,
+                                            consumed = false,
+                                        ) -> {
                                             settled = true
                                             currentTap()
                                         }

@@ -162,4 +162,14 @@ class JiancaiPreferencesAndBridgeTest {
             assertEquals(left, right, 0.0001f)
         }
     }
+
+    @Test
+    fun `space tap is blocked on vertical swipe up or consumed system gesture`() {
+        val slop = 30f
+        assertTrue(shouldTapSpaceOnRelease(moved = false, dx = 4f, dy = -6f, slopPx = slop, consumed = false))
+        assertFalse(shouldTapSpaceOnRelease(moved = true, dx = 2f, dy = -4f, slopPx = slop, consumed = false))
+        assertFalse(shouldTapSpaceOnRelease(moved = false, dx = 2f, dy = -80f, slopPx = slop, consumed = false))
+        assertFalse(shouldTapSpaceOnRelease(moved = false, dx = 35f, dy = 0f, slopPx = slop, consumed = false))
+        assertFalse(shouldTapSpaceOnRelease(moved = false, dx = 0f, dy = 0f, slopPx = slop, consumed = true))
+    }
 }
