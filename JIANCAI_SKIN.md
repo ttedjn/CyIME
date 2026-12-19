@@ -24,11 +24,12 @@
 
 - **上游文件修改点（严格控制在最小必要范围）**：
   1. `app/src/main/java/com/kingzcheung/xime/settings/SettingsPreferences.kt`：仅新增 `KEY_JIANCAI_SKIN`（不修改 CyIME 原生设置默认值）
-  2. `app/src/main/java/com/kingzcheung/xime/ui/settings/ThemeSettingsScreen.kt`：主题设置页挂载 `JiancaiSettingsSection`，并在开启简彩时收起原生外观设置以避免误操作混淆
-  3. `app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt`：在主题配色、候选栏、主键盘、二级面板与编辑/符号浮层切入简彩宿主
-  4. `app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidateBar.kt` 与 `FloatingKeyboardContainer.kt`：支持 `colorfulToolbar` 与 `forceFlatTop` 样式标记
-  5. `app/src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt` 与 `FeedbackManager.kt`：全拼联想防闪延迟、读取 `JiancaiPreferences.effectiveDeleteSkipsAssociation` 与按键延迟优化
-  6. `app/build.gradle.kts` 与 `app/src/main/java/com/kingzcheung/xime/security/InstallIntegrity.kt`：仅编译 `armeabi-v7a` / `arm64-v8a` 并在无正式 keystore 时允许自签名 Release 包通过完整性校验
+  2. `app/src/main/java/com/kingzcheung/xime/ui/settings/ThemeSettingsScreen.kt`：主题设置页挂载 `JiancaiSettingsSection`（含独立外观、独立键位与手势、以及原生差异对照），并在开启简彩时收起原生外观设置以避免误操作混淆
+  3. `app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsMainScreen.kt`、`LayoutDisplaySettingsScreen.kt` 与 `KeyGestureSettings.kt`：分别以极简 1~5 行状态/提示条标记“主题与外观”当前状态及“键盘布局 / 按键与手势 / 候选词”接管提示
+  4. `app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt`：在主题配色、候选栏、主键盘、二级面板与编辑/符号浮层切入简彩宿主
+  5. `app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidateBar.kt` 与 `FloatingKeyboardContainer.kt`：支持 `colorfulToolbar` 与 `forceFlatTop` 样式标记
+  6. `app/src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt` 与 `FeedbackManager.kt`：全拼联想防闪延迟、读取 `JiancaiPreferences.effectiveDeleteSkipsAssociation` 与按键延迟优化
+  7. `app/build.gradle.kts` 与 `app/src/main/java/com/kingzcheung/xime/security/InstallIntegrity.kt`：仅编译 `armeabi-v7a` / `arm64-v8a` 并在无正式 keystore 时允许自签名 Release 包通过完整性校验
 
 ## 如何跟随 CyIME 上游更新
 

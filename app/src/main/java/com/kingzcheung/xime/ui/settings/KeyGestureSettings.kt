@@ -86,6 +86,9 @@ internal fun KeyGestureSettingsSections(
     fun change(next: KeyboardInputPreferences) { settings = next; next.save(context) }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiSkinEnabled()) {
+            com.kingzcheung.xime.ui.skin.jiancai.JiancaiTakeoverBanner("按键与手势")
+        }
         SettingsSection(title = "选键盘") {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth().testTag("gesture-keyboard-picker"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

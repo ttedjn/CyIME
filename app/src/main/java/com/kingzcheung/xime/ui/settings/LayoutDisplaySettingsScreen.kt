@@ -110,6 +110,7 @@ private fun LayoutDisplayPage(
     // 11-24 加第三种「收键盘」（= 1.15.103）。
     var rightKey by remember { mutableStateOf(SettingsPreferences.candidateRightKey(context)) }
     val rightKeyCloses = rightKey == com.kingzcheung.xime.settings.CandidateRightKey.CLOSE
+    val jiancaiActive = com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiSkinEnabled()
 
     KeyboardSettingsScaffold(pageTitle ?: "键盘布局", { if (page != null) closePage() else onBack() },
         preview = true, example = if (page == "candidates") com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Example.Candidates
@@ -122,6 +123,11 @@ private fun LayoutDisplayPage(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = keyboardPreviewContentPadding()
         ) {
+            if (jiancaiActive && (page == null || page == "candidates")) item {
+                com.kingzcheung.xime.ui.skin.jiancai.JiancaiTakeoverBanner(
+                    scopeLabel = if (page == "candidates") "候选词" else "键盘布局",
+                )
+            }
             if (page == null) item {
                 SettingsSection(title = "各布局", content = {
                     val japanese = com.kingzcheung.xime.settings.LanguagePreferences.japaneseOn(context)

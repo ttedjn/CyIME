@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -98,7 +99,14 @@ internal fun JiancaiPreeditPopup(
         var anchorX: Int = 0,
         var anchorY: Int = 0,
         var hasAnchor: Boolean = false,
-    )
+    ) {
+        val scrollEndRunnable = Runnable {
+            val child = scrollView.getChildAt(0)
+            if (child != null && child.width > scrollView.width) {
+                scrollView.scrollTo(child.width - scrollView.width, 0)
+            }
+        }
+    }
 
     val holder = remember(context, tabHeightPx) {
         val dp = density.density
@@ -229,12 +237,8 @@ internal fun JiancaiPreeditPopup(
         }
         if (holder.textView.text != preedit) {
             holder.textView.text = preedit
-            holder.scrollView.post {
-                val child = holder.scrollView.getChildAt(0)
-                if (child != null && child.width > holder.scrollView.width) {
-                    holder.scrollView.scrollTo(child.width - holder.scrollView.width, 0)
-                }
-            }
+            holder.scrollView.removeCallbacks(holder.scrollEndRunnable)
+            holder.scrollView.post(holder.scrollEndRunnable)
         }
         if (!holder.hasAnchor || hostView.windowToken == null || !hostView.isAttachedToWindow) return
         val targetX = holder.anchorX
@@ -294,10 +298,12 @@ internal fun JiancaiCandidateBar(
     val fontFamily = rememberJiancaiFont()
     val scrollState = rememberScrollState()
     val hasCandidates = cs.candidates.isNotEmpty() || cs.isComposing || cs.inputText.isNotEmpty()
-    val associationWords = if (cs.showsTypedEnglishWord) {
-        listOf(cs.pendingEnglishText) + cs.associationCandidates
-    } else {
-        cs.associationCandidates
+    val associationWords = remember(cs.showsTypedEnglishWord, cs.pendingEnglishText, cs.associationCandidates) {
+        if (cs.showsTypedEnglishWord) {
+            listOf(cs.pendingEnglishText) + cs.associationCandidates
+        } else {
+            cs.associationCandidates
+        }
     }
     val holdingComposing = !hasCandidates && associationWords.isEmpty() &&
         holdingWords.isNotEmpty() && holdingIsComposing
@@ -308,7 +314,9 @@ internal fun JiancaiCandidateBar(
         associationWords.isNotEmpty() -> associationWords
         else -> holdingWords
     }
-    val visibleWords = if (rawWords.size > 30) rawWords.take(30) else rawWords
+    val visibleWords = remember(rawWords) {
+        if (rawWords.size > 30) rawWords.take(30) else rawWords
+    }
 
     LaunchedEffect(visibleWords) {
         if (scrollState.value != 0) {
@@ -333,31 +341,33 @@ internal fun JiancaiCandidateBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             visibleWords.forEachIndexed { idx, word ->
-                val isFirst = idx == 0 && hasCandidates
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .clip(CandidateItemShape)
-                        .clickable(enabled = hasCandidates || associationWords.isNotEmpty()) {
-                            bridge.pressSound("cand_$idx")
-                            if (hasCandidates) onCandidateSelect(idx) else onAssociationSelect(idx)
-                        }
-                        .padding(horizontal = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = word,
-                        color = if (isFirst) JiancaiTokens.CandidateFirst else JiancaiTokens.CandidateNormal,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Normal,
-                        fontFamily = fontFamily,
-                        maxLines = 1,
-                    )
+                key(idx) {
+                    val isFirst = idx == 0 && hasCandidates
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .clip(CandidateItemShape)
+                            .clickable(enabled = hasCandidates || associationWords.isNotEmpty()) {
+                                bridge.pressSound("cand_$idx")
+                                if (hasCandidates) onCandidateSelect(idx) else onAssociationSelect(idx)
+                            }
+                            .padding(horizontal = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = word,
+                            color = if (isFirst) JiancaiTokens.CandidateFirst else JiancaiTokens.CandidateNormal,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Normal,
+                            fontFamily = fontFamily,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
 
-        val showExpandAction = (hasCandidates || holdingComposing || candidatePageExpanded) &&
+        val showExpandAction = (hasCandidates || cs.hasExpandedExtras || holdingComposing || candidatePageExpanded) &&
             onToggleExpandCandidates != null
         val showClearAssocAction = !hasCandidates && !holdingComposing && !candidatePageExpanded &&
             (associationWords.isNotEmpty() || holdingAssociation) && onClearAssociation != null

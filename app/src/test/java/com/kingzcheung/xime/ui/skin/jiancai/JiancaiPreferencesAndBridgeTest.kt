@@ -36,6 +36,8 @@ class JiancaiPreferencesAndBridgeTest {
         assertTrue(initial.showSwipeHints)
         assertTrue(initial.spaceLongPressVoice)
         assertTrue(initial.colorfulToolbar)
+        assertTrue(initial.shiftCycleOnTap)
+        assertTrue(initial.composingMorphLeftKeys)
 
         JiancaiPreferences.setSkinEnabled(context, false)
         JiancaiPreferences.setDeleteSkipsAssociation(context, false)
@@ -43,6 +45,8 @@ class JiancaiPreferencesAndBridgeTest {
         JiancaiPreferences.setShowSwipeHints(context, false)
         JiancaiPreferences.setSpaceLongPressVoice(context, false)
         JiancaiPreferences.setColorfulToolbar(context, false)
+        JiancaiPreferences.setShiftCycleOnTap(context, false)
+        JiancaiPreferences.setComposingMorphLeftKeys(context, false)
 
         val updated = JiancaiPreferences.read(context)
         assertFalse(updated.enabled)
@@ -51,6 +55,8 @@ class JiancaiPreferencesAndBridgeTest {
         assertFalse(updated.showSwipeHints)
         assertFalse(updated.spaceLongPressVoice)
         assertFalse(updated.colorfulToolbar)
+        assertFalse(updated.shiftCycleOnTap)
+        assertFalse(updated.composingMorphLeftKeys)
     }
 
     @Test

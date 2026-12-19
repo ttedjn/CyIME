@@ -13,6 +13,8 @@ internal data class JiancaiPrefsState(
     val showSwipeHints: Boolean = true,
     val spaceLongPressVoice: Boolean = true,
     val colorfulToolbar: Boolean = true,
+    val shiftCycleOnTap: Boolean = true,
+    val composingMorphLeftKeys: Boolean = true,
 )
 
 /**
@@ -27,6 +29,8 @@ internal object JiancaiPreferences {
     const val KEY_SHOW_SWIPE_HINTS = "jiancai_show_swipe_hints"
     const val KEY_SPACE_LONG_PRESS_VOICE = "jiancai_space_long_press_voice"
     const val KEY_COLORFUL_TOOLBAR = "jiancai_colorful_toolbar"
+    const val KEY_SHIFT_CYCLE_ON_TAP = "jiancai_shift_cycle_on_tap"
+    const val KEY_COMPOSING_MORPH_LEFT_KEYS = "jiancai_composing_morph_left_keys"
 
     private fun prefs(context: Context): SharedPreferences =
         SettingsPreferences.getPrefsPublic(context)
@@ -73,6 +77,20 @@ internal object JiancaiPreferences {
         prefs(context).edit().putBoolean(KEY_COLORFUL_TOOLBAR, enabled).apply()
     }
 
+    fun isShiftCycleOnTap(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SHIFT_CYCLE_ON_TAP, true)
+
+    fun setShiftCycleOnTap(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHIFT_CYCLE_ON_TAP, enabled).apply()
+    }
+
+    fun isComposingMorphLeftKeys(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_COMPOSING_MORPH_LEFT_KEYS, true)
+
+    fun setComposingMorphLeftKeys(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_COMPOSING_MORPH_LEFT_KEYS, enabled).apply()
+    }
+
     fun read(context: Context): JiancaiPrefsState = JiancaiPrefsState(
         enabled = isSkinEnabled(context),
         deleteSkipsAssociation = isDeleteSkipsAssociation(context),
@@ -80,6 +98,8 @@ internal object JiancaiPreferences {
         showSwipeHints = isShowSwipeHints(context),
         spaceLongPressVoice = isSpaceLongPressVoice(context),
         colorfulToolbar = isColorfulToolbar(context),
+        shiftCycleOnTap = isShiftCycleOnTap(context),
+        composingMorphLeftKeys = isComposingMorphLeftKeys(context),
     )
 
     fun isManagedKey(key: String?): Boolean =

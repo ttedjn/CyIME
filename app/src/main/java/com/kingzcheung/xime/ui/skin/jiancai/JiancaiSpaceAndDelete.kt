@@ -229,9 +229,11 @@ internal fun JiancaiSpaceKey(
                             if (voiceCancelArmed) currentVoiceCancel?.invoke()
                             else currentVoiceEnd?.invoke()
                         }
+                        if (startedVoiceHold || voiceCancelArmed) {
+                            currentVoiceCancelArmedChange?.invoke(false)
+                        }
                         voiceHoldActive = false
                         voiceCancelArmedState = false
-                        currentVoiceCancelArmedChange?.invoke(false)
                         pressedState.value = false
                         cursorMoving = false
                         currentRelease?.invoke()

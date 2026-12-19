@@ -11,12 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -103,16 +101,17 @@ internal fun JiancaiExpandedCandidatesPanel(
                     .clip(RoundedCornerShape(JiancaiTokens.KeyCornerRadius))
                     .background(JiancaiTokens.KeySpecialBg),
             ) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = 4.dp),
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(vertical = 4.dp),
                 ) {
-                    items(STROKE_FILTERS) { (code, label) ->
+                    STROKE_FILTERS.forEach { (code, label) ->
                         val active = strokePrefix == code
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(38.dp)
+                                .weight(1f)
                                 .clickable {
                                     bridge.pressSound("stroke_$code")
                                     strokePrefix = if (active) "" else code

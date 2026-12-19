@@ -182,6 +182,8 @@ internal fun JiancaiQwertyLayout(
                     bridge = bridge,
                     isAsciiMode = isAsciiMode,
                     iconScale = iconScale,
+                    morphOnComposing = prefs.composingMorphLeftKeys,
+                    cycleOnTap = prefs.shiftCycleOnTap,
                     onKeyPress = onKeyPress,
                     modifier = Modifier.weight(139f),
                 )
@@ -221,6 +223,7 @@ internal fun JiancaiQwertyLayout(
                     isAsciiMode = isAsciiMode,
                     iconScale = iconScale,
                     showHints = showHints,
+                    morphOnComposing = prefs.composingMorphLeftKeys,
                     onKeyPress = onKeyPress,
                     modifier = Modifier.weight(139f),
                 )
@@ -369,13 +372,15 @@ private fun JiancaiLeftShiftOrEscKey(
     bridge: JiancaiActionBridge,
     isAsciiMode: Boolean,
     iconScale: Float,
+    morphOnComposing: Boolean,
+    cycleOnTap: Boolean,
     onKeyPress: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shiftMode by viewModel.shiftMode.collectAsStateWithLifecycle()
-    val isComposingChinese by remember(candidateState, isAsciiMode) {
+    val isComposingChinese by remember(candidateState, isAsciiMode, morphOnComposing) {
         derivedStateOf {
-            !isAsciiMode && candidateState.value.let { it.isComposing || it.inputText.isNotEmpty() }
+            morphOnComposing && !isAsciiMode && candidateState.value.let { it.isComposing || it.inputText.isNotEmpty() }
         }
     }
 
@@ -397,6 +402,19 @@ private fun JiancaiLeftShiftOrEscKey(
             ShiftMode.SINGLE -> "shift_single"
             ShiftMode.CAPS, ShiftMode.HELD -> "shift_caps"
         }
+        val onShiftTap = remember(cycleOnTap, shiftMode, onKeyPress) {
+            {
+                if (cycleOnTap) {
+                    when (shiftMode) {
+                        ShiftMode.OFF -> onKeyPress("shift_single")
+                        ShiftMode.SINGLE -> onKeyPress("shift_caps")
+                        ShiftMode.CAPS, ShiftMode.HELD -> onKeyPress("shift")
+                    }
+                } else {
+                    onKeyPress("shift")
+                }
+            }
+        }
         JiancaiKeyCap(
             modifier = modifier,
             centerLabel = "Shift",
@@ -406,13 +424,7 @@ private fun JiancaiLeftShiftOrEscKey(
             isHighlighted = shiftMode == ShiftMode.CAPS || shiftMode == ShiftMode.HELD,
             upText = "↑",
             downText = "↓",
-            onTap = {
-                when (shiftMode) {
-                    ShiftMode.OFF -> onKeyPress("shift_single")
-                    ShiftMode.SINGLE -> onKeyPress("shift_caps")
-                    ShiftMode.CAPS, ShiftMode.HELD -> onKeyPress("shift")
-                }
-            },
+            onTap = onShiftTap,
             onUp = remember(bridge) { { _: String -> bridge.moveCursorUp() } },
             onDown = remember(bridge) { { _: String -> bridge.moveCursorDown() } },
             onLongPress = remember(onKeyPress) { { onKeyPress("shift_caps") } },
@@ -429,12 +441,13 @@ private fun JiancaiBottomLeftModeKey(
     isAsciiMode: Boolean,
     iconScale: Float,
     showHints: Boolean,
+    morphOnComposing: Boolean,
     onKeyPress: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isComposingChinese by remember(candidateState, isAsciiMode) {
+    val isComposingChinese by remember(candidateState, isAsciiMode, morphOnComposing) {
         derivedStateOf {
-            !isAsciiMode && candidateState.value.let { it.isComposing || it.inputText.isNotEmpty() }
+            morphOnComposing && !isAsciiMode && candidateState.value.let { it.isComposing || it.inputText.isNotEmpty() }
         }
     }
 

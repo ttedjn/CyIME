@@ -144,6 +144,12 @@ internal object JiancaiAssets {
     private var pressedBitmaps: Array<Bitmap?>? = null
 
     private val tileLock = Any()
+    private val fontLock = Any()
+    private val QWERTY_INDEX_MAP = IntArray(26) { -1 }.apply {
+        for (i in QWERTY_ORDER.indices) {
+            this[QWERTY_ORDER[i] - 'A'] = i
+        }
+    }
 
     private val PRELOAD_ICON_NAMES = listOf(
         "arrow_down", "arrow_up", "backspace", "clear_x", "enter_26", "enter_num",
@@ -169,19 +175,25 @@ internal object JiancaiAssets {
 
     fun typeface(context: Context): Typeface {
         cachedTypeface?.let { return it }
-        val tf = runCatching {
-            Typeface.createFromAsset(context.assets, "skins/jiancai/font.ttf")
-        }.getOrElse { Typeface.DEFAULT }
-        cachedTypeface = tf
-        return tf
+        synchronized(fontLock) {
+            cachedTypeface?.let { return it }
+            val tf = runCatching {
+                Typeface.createFromAsset(context.assets, "skins/jiancai/font.ttf")
+            }.getOrElse { Typeface.DEFAULT }
+            cachedTypeface = tf
+            return tf
+        }
     }
 
     fun fontFamily(context: Context): FontFamily {
         cachedFont?.let { return it }
-        val tf = typeface(context)
-        val loaded = if (tf === Typeface.DEFAULT) FontFamily.Default else FontFamily(tf)
-        cachedFont = loaded
-        return loaded
+        synchronized(fontLock) {
+            cachedFont?.let { return it }
+            val tf = typeface(context)
+            val loaded = if (tf === Typeface.DEFAULT) FontFamily.Default else FontFamily(tf)
+            cachedFont = loaded
+            return loaded
+        }
     }
 
     fun icon(context: Context, name: String): ImageBitmap? {
@@ -195,7 +207,10 @@ internal object JiancaiAssets {
         return bmp
     }
 
-    private fun letterIndex(ch: Char): Int = QWERTY_ORDER.indexOf(ch.uppercaseChar())
+    private fun letterIndex(ch: Char): Int {
+        val up = if (ch in 'a'..'z') ch - 32 else ch
+        return if (up in 'A'..'Z') QWERTY_INDEX_MAP[up - 'A'] else -1
+    }
 
     private fun ensureLetterTiles(context: Context) {
         if (normalTiles != null && pressedTiles != null && pressedBitmaps != null) return
@@ -262,6 +277,24 @@ internal fun rememberJiancaiIcon(name: String?): ImageBitmap? {
 private class KeyBoundsHolder {
     var rect: Rect = Rect.Zero
 }
+
+/**
+ * 键位手势回调引用盒（非 State，避免在每次重组时新建 7+ 个 lambda 与 KeyGestureActions 对象）。
+ */
+private class JiancaiKeyCallbackHolder(
+    var onTap: () -> Unit,
+    var onUp: ((String) -> Unit)?,
+    var onDown: ((String) -> Unit)?,
+    var onLeft: (() -> Unit)?,
+    var onRight: (() -> Unit)?,
+    var onLongPress: (() -> Unit)?,
+    var onLongPressSelect: ((String) -> Unit)?,
+    var onPress: (() -> Unit)?,
+    var onRelease: (() -> Unit)?,
+    var onPreviewBubble: ((SwipeState, Rect) -> Unit)?,
+    var showPressBubble: Boolean,
+    var sharedPreview: JiancaiSharedPreviewController?,
+)
 
 /**
  * 整盘共享悬浮预览控制器：
@@ -688,41 +721,98 @@ internal fun JiancaiKeyCap(
 
     val ownPressedState = remember { mutableStateOf(false) }
     val boundsHolder = remember { KeyBoundsHolder() }
+    val callbackHolder = remember {
+        JiancaiKeyCallbackHolder(
+            onTap = onTap,
+            onUp = onUp,
+            onDown = onDown,
+            onLeft = onLeft,
+            onRight = onRight,
+            onLongPress = onLongPress,
+            onLongPressSelect = onLongPressSelect,
+            onPress = onPress,
+            onRelease = onRelease,
+            onPreviewBubble = onPreviewBubble,
+            showPressBubble = showPressBubble,
+            sharedPreview = sharedPreview,
+        )
+    }
+    callbackHolder.onTap = onTap
+    callbackHolder.onUp = onUp
+    callbackHolder.onDown = onDown
+    callbackHolder.onLeft = onLeft
+    callbackHolder.onRight = onRight
+    callbackHolder.onLongPress = onLongPress
+    callbackHolder.onLongPressSelect = onLongPressSelect
+    callbackHolder.onPress = onPress
+    callbackHolder.onRelease = onRelease
+    callbackHolder.onPreviewBubble = onPreviewBubble
+    callbackHolder.showPressBubble = showPressBubble
+    callbackHolder.sharedPreview = sharedPreview
 
-    val keyActions = KeyGestureActions(
-        text = centerLabel,
-        onTap = onTap,
-        onPress = {
+    val hasUp = onUp != null
+    val hasDown = onDown != null
+    val hasLeft = onLeft != null
+    val hasRight = onRight != null
+    val hasLongPress = onLongPress != null
+    val hasLongPressSelect = onLongPressSelect != null
+    val stableTap = remember(callbackHolder) { { callbackHolder.onTap() } }
+    val stablePress = remember(callbackHolder, ownPressedState) {
+        {
             ownPressedState.value = true
-            onPress?.invoke()
-        },
-        onRelease = {
+            callbackHolder.onPress?.invoke()
+            Unit
+        }
+    }
+    val stableRelease = remember(callbackHolder, ownPressedState, boundsHolder) {
+        {
             ownPressedState.value = false
-            sharedPreview?.clearIfOwner(boundsHolder.rect)
-            onRelease?.invoke()
-        },
-        onPreview = { st ->
+            callbackHolder.sharedPreview?.clearIfOwner(boundsHolder.rect)
+            callbackHolder.onRelease?.invoke()
+            Unit
+        }
+    }
+    val stablePreview = remember(callbackHolder, boundsHolder, context) {
+        { st: SwipeState ->
             val bounds = boundsHolder.rect
-            sharedPreview?.update(st, bounds, enablePressBubble = showPressBubble, context = context)
-            onPreviewBubble?.invoke(st, bounds)
-        },
-        upText = upText,
-        downText = downText,
-        onUp = onUp,
-        onDown = onDown,
-        leftText = leftText,
-        onLeft = onLeft,
-        rightText = rightText,
-        onRight = onRight,
-        horizontalThresholdDp = JiancaiTokens.SWIPE_HORIZONTAL_DP,
-        verticalThresholdDp = JiancaiTokens.SWIPE_VERTICAL_DP,
-        reserveHorizontalSwipe = onLeft != null || onRight != null,
-        keyWidth = boundsHolder.rect.width.coerceAtLeast(1f),
-        longPressItems = longPressItems,
-        longPressCenterItems = longPressCenterItems,
-        longPressTextMenu = { rawItems, nearFirst, fixedOrder ->
+            callbackHolder.sharedPreview?.update(
+                st,
+                bounds,
+                enablePressBubble = callbackHolder.showPressBubble,
+                context = context,
+            )
+            callbackHolder.onPreviewBubble?.invoke(st, bounds)
+            Unit
+        }
+    }
+    val stableUp = remember(callbackHolder, hasUp) {
+        if (hasUp) ({ value: String -> callbackHolder.onUp?.invoke(value); Unit }) else null
+    }
+    val stableDown = remember(callbackHolder, hasDown) {
+        if (hasDown) ({ value: String -> callbackHolder.onDown?.invoke(value); Unit }) else null
+    }
+    val stableLeft = remember(callbackHolder, hasLeft) {
+        if (hasLeft) ({ callbackHolder.onLeft?.invoke(); Unit }) else null
+    }
+    val stableRight = remember(callbackHolder, hasRight) {
+        if (hasRight) ({ callbackHolder.onRight?.invoke(); Unit }) else null
+    }
+    val stableLongPress = remember(callbackHolder, hasLongPress) {
+        if (hasLongPress) ({ callbackHolder.onLongPress?.invoke(); Unit }) else null
+    }
+    val stableLongPressSelect = remember(callbackHolder, hasLongPressSelect) {
+        if (hasLongPressSelect) ({ value: String -> callbackHolder.onLongPressSelect?.invoke(value); Unit }) else null
+    }
+    val stableLongPressFeedback = remember(view) {
+        {
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            Unit
+        }
+    }
+    val stableLongPressMenu = remember(callbackHolder, boundsHolder, density.density) {
+        { rawItems: List<String>, nearFirst: List<String>, fixedOrder: Boolean ->
             val bounds = boundsHolder.rect
-            val container = sharedPreview?.containerBounds ?: Rect.Zero
+            val container = callbackHolder.sharedPreview?.containerBounds ?: Rect.Zero
             val kbW = container.width.takeIf { it > 0f } ?: (bounds.width * 10f).coerceAtLeast(1f)
             val kbLeft = container.left
             val keyCenterRel = ((bounds.left + bounds.right) * 0.5f) - kbLeft
@@ -743,19 +833,48 @@ internal fun JiancaiKeyCap(
                 dpPx = density.density,
             )
             LongPressTextMenu(ordered, anchor, cells.cellWidth)
-        },
-        onLongPress = onLongPress,
-        onLongPressSelect = onLongPressSelect,
-        onLongPressFeedback = {
-            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-        },
-        longPressTimeoutMillis = longPressTimeoutMillis,
-        bubbleTimeoutMillis = JiancaiTokens.LONG_PRESS_MS.coerceAtMost(LETTER_BUBBLE_LONG_PRESS_MS),
-        longPressBubbleText = longPressBubbleText,
-        freeDirection = freeDirection,
-        inlineVerticalPreview = false,
-        inlineHorizontalPreview = false,
-    )
+        }
+    }
+
+    val keyActions = remember(
+        centerLabel, upText, downText, leftText, rightText,
+        stableUp, stableDown, stableLeft, stableRight,
+        stableLongPress, stableLongPressSelect,
+        longPressItems, longPressCenterItems, longPressTimeoutMillis, longPressBubbleText, freeDirection,
+        boundsHolder.rect.width,
+    ) {
+        KeyGestureActions(
+            text = centerLabel,
+            onTap = stableTap,
+            onPress = stablePress,
+            onRelease = stableRelease,
+            onPreview = stablePreview,
+            upText = upText,
+            downText = downText,
+            onUp = stableUp,
+            onDown = stableDown,
+            leftText = leftText,
+            onLeft = stableLeft,
+            rightText = rightText,
+            onRight = stableRight,
+            horizontalThresholdDp = JiancaiTokens.SWIPE_HORIZONTAL_DP,
+            verticalThresholdDp = JiancaiTokens.SWIPE_VERTICAL_DP,
+            reserveHorizontalSwipe = hasLeft || hasRight,
+            keyWidth = boundsHolder.rect.width.coerceAtLeast(1f),
+            longPressItems = longPressItems,
+            longPressCenterItems = longPressCenterItems,
+            longPressTextMenu = stableLongPressMenu,
+            onLongPress = stableLongPress,
+            onLongPressSelect = stableLongPressSelect,
+            onLongPressFeedback = stableLongPressFeedback,
+            longPressTimeoutMillis = longPressTimeoutMillis,
+            bubbleTimeoutMillis = JiancaiTokens.LONG_PRESS_MS.coerceAtMost(LETTER_BUBBLE_LONG_PRESS_MS),
+            longPressBubbleText = longPressBubbleText,
+            freeDirection = freeDirection,
+            inlineVerticalPreview = false,
+            inlineHorizontalPreview = false,
+        )
+    }
     val currentActions by rememberUpdatedState(keyActions)
 
     val cornerPx = with(density) { cornerRadius.toPx() }

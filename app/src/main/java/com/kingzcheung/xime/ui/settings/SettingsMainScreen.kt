@@ -296,12 +296,13 @@ fun SettingsMainContent(
             }
 
             item {
+                val jiancaiActive = com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiSkinEnabled()
                 SettingsSection(title = stringResource(R.string.section_look), searchKey = "外观", content = {
                     SettingsItem(
                         icon = Icons.TwoTone.Palette,
                         title = stringResource(R.string.item_theme_title), searchKey = "主题与外观",
-                        subtitle = stringResource(R.string.item_theme_summary),
-                        status = entryStatus.themeName,
+                        subtitle = if (jiancaiActive) "简彩皮肤独立配置、外观与接管说明" else stringResource(R.string.item_theme_summary),
+                        status = if (jiancaiActive) "简彩丨深 Amk" else entryStatus.themeName,
                         onClick = onNavigateToTheme,
                         showArrow = true
                     )

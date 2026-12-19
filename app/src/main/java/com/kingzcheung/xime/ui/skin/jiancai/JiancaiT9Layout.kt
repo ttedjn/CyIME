@@ -13,10 +13,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,36 +94,41 @@ internal fun JiancaiT9Layout(
     val options = controller.firstOptions
     val selectedOption = controller.selectedOption
     val isComposingDigits = options.isNotEmpty() || controller.inputBuffer.isNotEmpty()
-    val typing = candidateState.value.let { it.isComposing || it.inputText.isNotEmpty() || it.preeditText.isNotEmpty() }
 
-    fun flickLetter(letter: String) {
-        if (isEnglish) {
-            onKeyPress(letter)
-        } else if (callbacks.onPreeditKeyInput?.invoke(letter) != true && !controller.onLetterFlicked(letter)) {
-            onKeyPress(letter)
-        }
-    }
-
-    fun tapDigit(digit: String) {
-        if (isEnglish) {
-            onKeyPress(digit)
-        } else if (digit == "1") {
-            if (callbacks.onPreeditKeyInput?.invoke("1") != true) {
-                controller.onDigitPressed("1", callbacks.onT9CommitIdleOne)
-            }
-        } else {
-            if (callbacks.onPreeditKeyInput?.invoke(digit) != true) {
-                controller.onDigitPressed(digit)
+    val flickLetter = remember(isEnglish, callbacks, controller, onKeyPress) {
+        { letter: String ->
+            if (isEnglish) {
+                onKeyPress(letter)
+            } else if (callbacks.onPreeditKeyInput?.invoke(letter) != true && !controller.onLetterFlicked(letter)) {
+                onKeyPress(letter)
             }
         }
     }
 
-    fun dispatchDown(spec: JiancaiT9DigitSpec) {
-        when {
-            spec.downLetter != null -> flickLetter(spec.downLetter)
-            spec.downActionId == "clipboard" -> bridge.openClipboard()
-            spec.downActionId != null -> bridge.editing(spec.downActionId)
-            spec.downSymbol != null -> bridge.commitText(spec.downSymbol)
+    val tapDigit = remember(isEnglish, callbacks, controller, onKeyPress) {
+        { digit: String ->
+            if (isEnglish) {
+                onKeyPress(digit)
+            } else if (digit == "1") {
+                if (callbacks.onPreeditKeyInput?.invoke("1") != true) {
+                    controller.onDigitPressed("1", callbacks.onT9CommitIdleOne)
+                }
+            } else {
+                if (callbacks.onPreeditKeyInput?.invoke(digit) != true) {
+                    controller.onDigitPressed(digit)
+                }
+            }
+        }
+    }
+
+    val dispatchDown = remember(flickLetter, bridge) {
+        { spec: JiancaiT9DigitSpec ->
+            when {
+                spec.downLetter != null -> flickLetter(spec.downLetter)
+                spec.downActionId == "clipboard" -> bridge.openClipboard()
+                spec.downActionId != null -> bridge.editing(spec.downActionId)
+                spec.downSymbol != null -> bridge.commitText(spec.downSymbol)
+            }
         }
     }
 
@@ -171,11 +181,13 @@ internal fun JiancaiT9Layout(
                             }
                         }
                     } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(vertical = 3.dp),
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(vertical = 3.dp),
                         ) {
-                            items(T9_SIDE_SYMBOLS) { sym ->
+                            T9_SIDE_SYMBOLS.forEach { sym ->
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -290,19 +302,15 @@ internal fun JiancaiT9Layout(
                     )
                 }
 
-                JiancaiSpaceKey(
+                JiancaiT9SpaceKey(
                     modifier = Modifier.weight(if (isEnglish) 418f else 272f),
+                    candidateState = candidateState,
                     isEnglish = isEnglish,
-                    topHint = if (prefs.showSwipeHints) "0" else null,
-                    onTap = { onKeyPress("space") },
-                    onSwipeUp = if (!typing) ({ bridge.commitText("0") }) else null,
-                    onCursorMove = callbacks.onCursorMove,
-                    onLongPressVoice = if (uiState.isSttEnabled && prefs.spaceLongPressVoice) ({ bridge.beginVoiceHold() }) else null,
-                    onVoiceHoldEnd = { bridge.endVoiceHold() },
-                    onVoiceHoldCancel = { bridge.cancelVoiceHold() },
-                    onVoiceCancelArmedChange = { bridge.updateVoiceHoldCancelArmed(it) },
-                    onPress = { bridge.pressSound("space") },
-                    onRelease = { bridge.releaseSound("space") },
+                    isSttEnabled = uiState.isSttEnabled,
+                    prefs = prefs,
+                    callbacks = callbacks,
+                    bridge = bridge,
+                    onKeyPress = onKeyPress,
                 )
 
                 if (!isEnglish) {
@@ -388,4 +396,43 @@ internal fun JiancaiT9Layout(
             )
         }
     }
+}
+
+/**
+ * 将 `candidateState.value` 读取下沉到九键空格微组件内，避免打字/候选变化时重排其余 17 个九键按键。
+ */
+@Composable
+private fun JiancaiT9SpaceKey(
+    candidateState: State<CandidateState>,
+    isEnglish: Boolean,
+    isSttEnabled: Boolean,
+    prefs: JiancaiPrefsState,
+    callbacks: KeyboardCallbacks,
+    bridge: JiancaiActionBridge,
+    onKeyPress: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val typing by remember(candidateState) {
+        derivedStateOf {
+            candidateState.value.let { it.isComposing || it.inputText.isNotEmpty() || it.preeditText.isNotEmpty() }
+        }
+    }
+    JiancaiSpaceKey(
+        modifier = modifier,
+        isEnglish = isEnglish,
+        topHint = if (prefs.showSwipeHints) "0" else null,
+        onTap = remember(onKeyPress) { { onKeyPress("space") } },
+        onSwipeUp = remember(typing, bridge) {
+            if (!typing) ({ bridge.commitText("0") }) else null
+        },
+        onCursorMove = callbacks.onCursorMove,
+        onLongPressVoice = remember(isSttEnabled, prefs.spaceLongPressVoice, bridge) {
+            if (isSttEnabled && prefs.spaceLongPressVoice) ({ bridge.beginVoiceHold() }) else null
+        },
+        onVoiceHoldEnd = remember(bridge) { { bridge.endVoiceHold() } },
+        onVoiceHoldCancel = remember(bridge) { { bridge.cancelVoiceHold() } },
+        onVoiceCancelArmedChange = remember(bridge) { { bridge.updateVoiceHoldCancelArmed(it) } },
+        onPress = remember(bridge) { { bridge.pressSound("space") } },
+        onRelease = remember(bridge) { { bridge.releaseSound("space") } },
+    )
 }
