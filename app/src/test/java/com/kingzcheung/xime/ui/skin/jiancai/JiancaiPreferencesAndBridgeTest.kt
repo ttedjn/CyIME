@@ -126,4 +126,34 @@ class JiancaiPreferencesAndBridgeTest {
         assertFalse(bridge.beginVoiceHold())
         assertFalse(bridge.voiceHoldActive)
     }
+
+    @Test
+    fun `voice motion smoothing is frame-rate independent and asymmetric`() {
+        var at60 = 0f
+        repeat(6) {
+            at60 = smoothTowards(at60, 1f, 1f / 60f, attackRate = 20f, releaseRate = 8f)
+        }
+        var at120 = 0f
+        repeat(12) {
+            at120 = smoothTowards(at120, 1f, 1f / 120f, attackRate = 20f, releaseRate = 8f)
+        }
+        assertEquals(at60, at120, 0.001f)
+
+        val attackStep = smoothTowards(0f, 1f, 1f / 60f, attackRate = 20f, releaseRate = 8f)
+        val releaseStep = 1f - smoothTowards(1f, 0f, 1f / 60f, attackRate = 20f, releaseRate = 8f)
+        assertTrue(attackStep > releaseStep)
+    }
+
+    @Test
+    fun `voice spectrum mapping is symmetric and safe on empty input`() {
+        assertEquals(0.42f, sampleSymmetricBand(FloatArray(0), 0, JIANCAI_VOICE_BAR_COUNT, 0.42f), 0.0001f)
+        val spectrum = floatArrayOf(0.9f, 0.8f, 0.7f, 0.6f, 0.5f, 0.4f, 0.3f, 0.2f, 0.1f)
+        val center = sampleSymmetricBand(spectrum, 5, JIANCAI_VOICE_BAR_COUNT, 0f)
+        assertEquals(0.9f, center, 0.001f)
+        for (i in 0 until JIANCAI_VOICE_BAR_COUNT / 2) {
+            val left = sampleSymmetricBand(spectrum, i, JIANCAI_VOICE_BAR_COUNT, 0f)
+            val right = sampleSymmetricBand(spectrum, JIANCAI_VOICE_BAR_COUNT - 1 - i, JIANCAI_VOICE_BAR_COUNT, 0f)
+            assertEquals(left, right, 0.0001f)
+        }
+    }
 }
