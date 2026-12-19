@@ -2126,7 +2126,7 @@ fun KeyboardView(
                     if (!state.isAsciiMode && !isHandwritingPage &&
                         com.kingzcheung.xime.rime.PinyinEditBuffer.supports(state.currentSchemaId) &&
                         callbacks.onOpenPreeditEditor != null
-                    ) ({ openPreeditEditor() }) else ({ jiancaiSession.bridge.openBaiduPanel() })
+                    ) ({ if (preeditEditSession == null) openPreeditEditor() }) else ({ jiancaiSession.bridge.openBaiduPanel() })
                 }
                 val onPreeditMoveLeft = remember(callbacks) {
                     { callbacks.onPreeditCursorMove?.invoke("preedit_cursor:left"); Unit }
@@ -2136,6 +2136,7 @@ fun KeyboardView(
                 }
                 com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreeditPopup(
                     preedit = preeditText,
+                    isEditing = activeEditFrame != null,
                     caretIndex = preeditCaret,
                     canMoveLeft = canMoveLeft,
                     canMoveRight = canMoveRight,
