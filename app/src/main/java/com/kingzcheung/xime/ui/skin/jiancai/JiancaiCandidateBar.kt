@@ -76,74 +76,144 @@ import com.kingzcheung.xime.service.showsTypedEnglishWord
 private val CandidateItemShape = RoundedCornerShape(6.dp)
 
 /**
- * 独立托管的悬浮拼音胶囊窗口（原生轻量 View + PopupWindow）：
- * - 不在第二窗口启动 Compose Recomposer / TextLayout，打字与删除每次只刷新单行 TextView 文本；
- * - 工具栏顶部已永久直角，无需再补角，与候选词栏严丝合缝连成一体；
- * - 固定单实例 PopupWindow 随宿主生命周期释放，空闲时自动 dismiss 避免遮挡上方触摸。
+ * 百度风格全宽拼音条（原生轻量 View + PopupWindow）：
+ * - 全宽不透明深色条贴合候选栏上方，左侧显示大号白色拼音与竖线光标，右侧为 `<` `>` 光标微调按钮；
+ * - 抑制 CyIME 原生 PreeditEditorBar 叠加，确保任何编辑态下永远只有这一条拼音栏；
+ * - 固定单实例 PopupWindow，所有属性变化做缓存比对，未变化时零额外绘制与测量开销。
  */
+private class CaretPinyinTextView(context: android.content.Context, dp: Float) : TextView(context) {
+    private val caretPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFAFAFA.toInt()
+        strokeWidth = 1.6f * dp
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val caretInsetPx = 2f * dp
+    var caretIndex: Int = 0
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+    var showCaret: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    fun caretOffsetX(): Float {
+        val t = text ?: return 0f
+        val l = layout ?: return paint.measureText(t, 0, caretIndex.coerceIn(0, t.length))
+        val idx = caretIndex.coerceIn(0, t.length)
+        return l.getPrimaryHorizontal(idx)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (!showCaret) return
+        val t = text ?: return
+        val l = layout ?: return
+        val idx = caretIndex.coerceIn(0, t.length)
+        val x = (l.getPrimaryHorizontal(idx) + compoundPaddingLeft).coerceIn(
+            compoundPaddingLeft.toFloat(),
+            (width - compoundPaddingRight).toFloat().coerceAtLeast(compoundPaddingLeft.toFloat()),
+        )
+        val top = (l.getLineTop(0) + compoundPaddingTop + caretInsetPx)
+        val bottom = (l.getLineBottom(0) + compoundPaddingTop - caretInsetPx)
+            .coerceAtLeast(top + 4f)
+        canvas.drawLine(x, top, x, bottom, caretPaint)
+    }
+}
+
 @Composable
 internal fun JiancaiPreeditPopup(
     preedit: String,
+    caretIndex: Int = preedit.length,
+    canMoveLeft: Boolean = false,
+    canMoveRight: Boolean = false,
     onClick: () -> Unit,
+    onMoveLeft: () -> Unit = {},
+    onMoveRight: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val hostView = LocalView.current
     val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnMoveLeft by rememberUpdatedState(onMoveLeft)
+    val currentOnMoveRight by rememberUpdatedState(onMoveRight)
     val showPreedit = preedit.isNotEmpty()
-    val tabHeightPx = remember(density) { with(density) { 28.dp.roundToPx() } }
+    val clampedCaret = caretIndex.coerceIn(0, preedit.length)
+    val barHeightPx = remember(density) { with(density) { 40.dp.roundToPx() } }
 
     class PreeditPopupHolder(
         val popup: PopupWindow,
         val scrollView: HorizontalScrollView,
-        val textView: TextView,
+        val textView: CaretPinyinTextView,
+        val leftBtn: ImageView,
+        val rightBtn: ImageView,
+        val leftChevron: Drawable,
+        val rightChevron: Drawable,
         var anchorX: Int = 0,
         var anchorY: Int = 0,
+        var anchorWidth: Int = 0,
         var hasAnchor: Boolean = false,
         var lastPreedit: String = "",
+        var lastCaret: Int = -1,
+        var lastCanLeft: Boolean = false,
+        var lastCanRight: Boolean = false,
         var lastShowPreedit: Boolean = false,
+        var lastPopupWidth: Int = 0,
     ) {
-        val scrollEndRunnable = Runnable {
-            val child = scrollView.getChildAt(0)
-            if (child != null && child.width > scrollView.width) {
-                scrollView.scrollTo(child.width - scrollView.width, 0)
+        val scrollToCaretRunnable = Runnable {
+            val childW = textView.width
+            val viewW = scrollView.width
+            if (childW <= viewW || viewW <= 0) {
+                if (scrollView.scrollX != 0) scrollView.scrollTo(0, 0)
+                return@Runnable
+            }
+            val cx = textView.caretOffsetX().toInt()
+            val pad = (24f * density.density).toInt()
+            val maxScroll = (childW - viewW).coerceAtLeast(0)
+            val target = when {
+                cx + pad > scrollView.scrollX + viewW -> (cx + pad - viewW).coerceIn(0, maxScroll)
+                cx - pad < scrollView.scrollX -> (cx - pad).coerceIn(0, maxScroll)
+                else -> scrollView.scrollX.coerceIn(0, maxScroll)
+            }
+            if (target != scrollView.scrollX) {
+                scrollView.scrollTo(target, 0)
             }
         }
     }
 
-    val holder = remember(context, tabHeightPx) {
+    val holder = remember(context, barHeightPx) {
         val dp = density.density
-        val cornerPx = 6f * dp
-        val padH = (10f * dp).toInt()
-        val gapPx = (5f * dp).toInt()
-        val maxScrollWidthPx = (220f * dp).toInt()
-        val bg = GradientDrawable().apply {
-            setColor(JiancaiTokens.PanelBg.toArgb())
-            cornerRadii = floatArrayOf(cornerPx, cornerPx, cornerPx, cornerPx, 0f, 0f, 0f, 0f)
+        val padLeft = (14f * dp).toInt()
+        val padRight = (6f * dp).toInt()
+        val btnW = (38f * dp).toInt()
+        val bg = android.graphics.drawable.LayerDrawable(
+            arrayOf(
+                GradientDrawable().apply { setColor(0xFF232323.toInt()) },
+                GradientDrawable().apply { setColor(JiancaiTokens.PanelBg.toArgb()) },
+            ),
+        ).apply {
+            setLayerInset(1, 0, 0, 0, (0.75f * dp).toInt().coerceAtLeast(1))
         }
-        val textView = TextView(context).apply {
-            setTextColor(JiancaiTokens.TextPressed.toArgb())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        val textView = CaretPinyinTextView(context, dp).apply {
+            setTextColor(0xFFFAFAFA.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             typeface = JiancaiAssets.typeface(context)
             maxLines = 1
             isSingleLine = true
             includeFontPadding = false
+            setPadding(0, 0, (4f * dp).toInt(), 0)
+            setOnClickListener { currentOnClick() }
         }
-        val scrollView = object : HorizontalScrollView(context) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val cappedSpec = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
-                    MeasureSpec.makeMeasureSpec(maxScrollWidthPx, MeasureSpec.AT_MOST)
-                } else {
-                    MeasureSpec.makeMeasureSpec(
-                        minOf(MeasureSpec.getSize(widthMeasureSpec), maxScrollWidthPx),
-                        MeasureSpec.AT_MOST,
-                    )
-                }
-                super.onMeasure(cappedSpec, heightMeasureSpec)
-            }
-        }.apply {
+        val scrollView = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            isFillViewport = false
             addView(
                 textView,
                 ViewGroup.LayoutParams(
@@ -151,12 +221,14 @@ internal fun JiancaiPreeditPopup(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 ),
             )
+            setOnClickListener { currentOnClick() }
         }
-        val pencilDrawable = object : Drawable() {
+
+        fun makeChevron(pointLeft: Boolean): Drawable = object : Drawable() {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = JiancaiTokens.HintText.toArgb()
+                color = 0xFF5A5A5A.toInt()
                 style = Paint.Style.STROKE
-                strokeWidth = 1.35f * dp
+                strokeWidth = 1.9f * dp
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
             }
@@ -165,48 +237,66 @@ internal fun JiancaiPreeditPopup(
                 val w = bounds.width().toFloat()
                 val h = bounds.height().toFloat()
                 if (w <= 0f || h <= 0f) return
+                val cx = w * 0.5f
+                val cy = h * 0.5f
+                val dx = 4.2f * dp
+                val dy = 7.2f * dp
                 path.reset()
-                // 简洁的右下斜向编辑铅笔轮廓（0..1 归一化到实际像素尺寸）
-                path.moveTo(w * 0.16f, h * 0.84f)
-                path.lineTo(w * 0.22f, h * 0.62f)
-                path.lineTo(w * 0.72f, h * 0.12f)
-                path.lineTo(w * 0.88f, h * 0.28f)
-                path.lineTo(w * 0.38f, h * 0.78f)
-                path.close()
+                if (pointLeft) {
+                    path.moveTo(cx + dx, cy - dy)
+                    path.lineTo(cx - dx, cy)
+                    path.lineTo(cx + dx, cy + dy)
+                } else {
+                    path.moveTo(cx - dx, cy - dy)
+                    path.lineTo(cx + dx, cy)
+                    path.lineTo(cx - dx, cy + dy)
+                }
                 canvas.drawPath(path, paint)
-                canvas.drawLine(w * 0.60f, h * 0.24f, w * 0.76f, h * 0.40f, paint)
             }
             override fun setAlpha(alpha: Int) { paint.alpha = alpha }
             override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
+            override fun setTint(tintColor: Int) { paint.color = tintColor; invalidateSelf() }
             @Deprecated("Deprecated in Java")
             override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
         }
-        val editIcon = ImageView(context).apply {
-            setImageDrawable(pencilDrawable)
-            val iconSize = (13f * dp).toInt()
-            layoutParams = LinearLayout.LayoutParams(iconSize, iconSize).apply {
-                leftMargin = gapPx
-            }
+
+        val leftChevron = makeChevron(pointLeft = true)
+        val rightChevron = makeChevron(pointLeft = false)
+        val leftBtn = ImageView(context).apply {
+            setImageDrawable(leftChevron)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            contentDescription = "左移拼音光标"
+            isEnabled = false
+            setOnClickListener { currentOnMoveLeft() }
         }
-        val pill = LinearLayout(context).apply {
+        val rightBtn = ImageView(context).apply {
+            setImageDrawable(rightChevron)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            contentDescription = "右移拼音光标"
+            isEnabled = false
+            setOnClickListener { currentOnMoveRight() }
+        }
+        val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = bg
-            setPadding(padH, 0, padH, 0)
+            setPadding(padLeft, 0, padRight, 0)
             setOnClickListener { currentOnClick() }
             addView(
                 scrollView,
                 LinearLayout.LayoutParams(
+                    0,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f,
                 ),
             )
-            addView(editIcon)
+            addView(leftBtn, LinearLayout.LayoutParams(btnW, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(rightBtn, LinearLayout.LayoutParams(btnW, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         val popup = PopupWindow(
-            pill,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            tabHeightPx,
+            bar,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            barHeightPx,
             false,
         ).apply {
             setBackgroundDrawable(null)
@@ -220,7 +310,7 @@ internal fun JiancaiPreeditPopup(
             }
             animationStyle = 0
         }
-        PreeditPopupHolder(popup, scrollView, textView)
+        PreeditPopupHolder(popup, scrollView, textView, leftBtn, rightBtn, leftChevron, rightChevron)
     }
 
     DisposableEffect(holder) {
@@ -242,39 +332,65 @@ internal fun JiancaiPreeditPopup(
             return
         }
         val textChanged = holder.lastPreedit != preedit
+        val caretChanged = holder.lastCaret != clampedCaret
         if (textChanged) {
             holder.lastPreedit = preedit
             holder.textView.text = preedit
-            if (preedit.length > 6) {
-                holder.scrollView.removeCallbacks(holder.scrollEndRunnable)
-                holder.scrollView.post(holder.scrollEndRunnable)
-            }
+        }
+        if (caretChanged) {
+            holder.lastCaret = clampedCaret
+            holder.textView.caretIndex = clampedCaret
+        }
+        if (textChanged || caretChanged) {
+            holder.scrollView.removeCallbacks(holder.scrollToCaretRunnable)
+            holder.scrollView.post(holder.scrollToCaretRunnable)
+        }
+        if (holder.lastCanLeft != canMoveLeft || !holder.lastShowPreedit) {
+            holder.lastCanLeft = canMoveLeft
+            holder.leftBtn.isEnabled = canMoveLeft
+            holder.leftChevron.setTint(if (canMoveLeft) 0xFFD0D0D0.toInt() else 0xFF5A5A5A.toInt())
+        }
+        if (holder.lastCanRight != canMoveRight || !holder.lastShowPreedit) {
+            holder.lastCanRight = canMoveRight
+            holder.rightBtn.isEnabled = canMoveRight
+            holder.rightChevron.setTint(if (canMoveRight) 0xFFD0D0D0.toInt() else 0xFF5A5A5A.toInt())
         }
         holder.lastShowPreedit = true
         if (!holder.hasAnchor || hostView.windowToken == null || !hostView.isAttachedToWindow) return
-        if (!holder.popup.isShowing) {
-            val targetX = holder.anchorX
-            val targetY = holder.anchorY - tabHeightPx
-            runCatching {
+        val targetW = holder.anchorWidth.takeIf { it > 0 } ?: hostView.width.takeIf { it > 0 } ?: return
+        val targetX = holder.anchorX
+        val targetY = holder.anchorY - barHeightPx
+        runCatching {
+            if (!holder.popup.isShowing) {
+                holder.popup.width = targetW
+                holder.lastPopupWidth = targetW
                 holder.popup.showAtLocation(hostView, Gravity.NO_GRAVITY, targetX, targetY)
+            } else if (holder.lastPopupWidth != targetW) {
+                holder.lastPopupWidth = targetW
+                holder.popup.update(targetX, targetY, targetW, barHeightPx)
             }
         }
     }
 
     Spacer(
         modifier = Modifier
-            .size(0.dp)
+            .fillMaxWidth()
+            .height(0.dp)
             .onPlaced { coords ->
                 val pos = coords.positionOnScreen()
                 val nextX = pos.x.toInt()
                 val nextY = pos.y.toInt()
-                val moved = !holder.hasAnchor || holder.anchorX != nextX || holder.anchorY != nextY
+                val nextW = coords.size.width
+                val moved = !holder.hasAnchor || holder.anchorX != nextX || holder.anchorY != nextY || holder.anchorWidth != nextW
                 holder.anchorX = nextX
                 holder.anchorY = nextY
+                holder.anchorWidth = nextW
                 holder.hasAnchor = true
                 if (showPreedit && moved && holder.popup.isShowing && hostView.windowToken != null) {
+                    val targetW = nextW.takeIf { it > 0 } ?: hostView.width
+                    holder.lastPopupWidth = targetW
                     runCatching {
-                        holder.popup.update(nextX, nextY - tabHeightPx, -1, -1)
+                        holder.popup.update(nextX, nextY - barHeightPx, targetW, barHeightPx)
                     }
                 } else {
                     syncPopup()

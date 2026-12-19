@@ -1788,7 +1788,7 @@ fun KeyboardView(
             val editFrame = preeditFrame.takeIf { inputPreferences.showCodeInCandidateBar && preeditEditSession != null }
             // 点小签、气泡时记下拼音原来在哪，编辑条从那里渐渐长成原样（11-21）；编辑条关掉就清掉。
             val preeditOrigin = remember { mutableStateOf<PreeditOrigin?>(null) }
-            val drawPreeditEditor: (@Composable () -> Unit)? = if (editFrame == null) null else ({
+            val drawPreeditEditor: (@Composable () -> Unit)? = if (jiancaiSkinEnabled || editFrame == null) null else ({
                 DisposableEffect(Unit) { onDispose { preeditOrigin.value = null } }
                 PreeditEditorBar(editFrame, keyBgColor, candidateTextColor, accentColor,
                     onClose = { exitPreeditEditor() },
@@ -2093,9 +2093,33 @@ fun KeyboardView(
             val jiancaiHoldingIsAssociation = holdingBar && previousBar is CandidateBarState.AssociationOnly
 
             if (jiancaiSkinEnabled && !isHandwritingPage && arrangePreview == null && sentenceEdit == null) {
-                val preeditText = if (jiancaiComposingBar && !candidatePageExpanded) {
-                    cs.shownPreedit(state.inputProfile).ifEmpty { cs.inputText }
-                } else ""
+                val activeEditFrame = preeditFrame.takeIf { preeditEditSession != null }
+                val preeditText: String
+                val preeditCaret: Int
+                val canMoveLeft: Boolean
+                val canMoveRight: Boolean
+                if (jiancaiComposingBar && !candidatePageExpanded && activeEditFrame != null) {
+                    val editorDisplay = com.kingzcheung.xime.rime.PreeditEditorText(
+                        activeEditFrame.text,
+                        activeEditFrame.automaticBreaks,
+                    )
+                    preeditText = editorDisplay.text
+                    preeditCaret = editorDisplay.displayOffset(activeEditFrame.caret)
+                    canMoveLeft = activeEditFrame.caret > 0
+                    canMoveRight = activeEditFrame.caret < activeEditFrame.text.length
+                } else if (jiancaiComposingBar && !candidatePageExpanded) {
+                    preeditText = cs.shownPreedit(state.inputProfile).ifEmpty { cs.inputText }
+                    preeditCaret = preeditText.length
+                    canMoveLeft = preeditText.isNotEmpty() && !state.isAsciiMode &&
+                        state.inputProfile.capabilities.editableCode &&
+                        callbacks.onOpenPreeditEditor != null
+                    canMoveRight = false
+                } else {
+                    preeditText = ""
+                    preeditCaret = 0
+                    canMoveLeft = false
+                    canMoveRight = false
+                }
                 val onPreeditTap = remember(
                     state.isAsciiMode, isHandwritingPage, state.currentSchemaId, callbacks, jiancaiSession,
                 ) {
@@ -2104,9 +2128,20 @@ fun KeyboardView(
                         callbacks.onOpenPreeditEditor != null
                     ) ({ openPreeditEditor() }) else ({ jiancaiSession.bridge.openBaiduPanel() })
                 }
+                val onPreeditMoveLeft = remember(callbacks) {
+                    { callbacks.onPreeditCursorMove?.invoke("preedit_cursor:left"); Unit }
+                }
+                val onPreeditMoveRight = remember(callbacks) {
+                    { callbacks.onPreeditCursorMove?.invoke("preedit_cursor:right"); Unit }
+                }
                 com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreeditPopup(
                     preedit = preeditText,
+                    caretIndex = preeditCaret,
+                    canMoveLeft = canMoveLeft,
+                    canMoveRight = canMoveRight,
                     onClick = onPreeditTap,
+                    onMoveLeft = onPreeditMoveLeft,
+                    onMoveRight = onPreeditMoveRight,
                 )
             }
 

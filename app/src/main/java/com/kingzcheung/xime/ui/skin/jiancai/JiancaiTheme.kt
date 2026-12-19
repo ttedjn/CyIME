@@ -333,7 +333,7 @@ internal class JiancaiSharedPreviewController {
         val hasPress = enablePressBubble && state.isPressed && !state.pressedText.isNullOrEmpty()
         if (hasSwipe || hasPress) {
             val label = if (hasSwipe) state.swipeText.orEmpty() else state.pressedText.orEmpty()
-            val isLetterTile = !hasSwipe && label.length == 1
+            val isLetterTile = !hasSwipe && label.length == 1 && label[0] in 'A'..'Z'
             if (lastShownOwner == bounds && lastShownLabel == label && lastShownIsLetterTile == isLetterTile) {
                 return
             }

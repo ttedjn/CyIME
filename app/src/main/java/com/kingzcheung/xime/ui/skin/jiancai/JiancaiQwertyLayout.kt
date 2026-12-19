@@ -107,6 +107,7 @@ internal fun JiancaiQwertyLayout(
     val viewModel = session.viewModel
     val callbacks = session.callbacks
     val prefs = session.prefs
+    val shiftModeState = viewModel.shiftMode.collectAsStateWithLifecycle()
     val dispatchDown = remember(bridge, isAsciiMode) {
         { spec: JiancaiQwertyKeySpec ->
             when (spec.bottomActionId) {
@@ -138,6 +139,7 @@ internal fun JiancaiQwertyLayout(
                     JiancaiQwertyLetterKey(
                         spec = spec,
                         isAsciiMode = isAsciiMode,
+                        shiftModeState = shiftModeState,
                         bridge = bridge,
                         onKeyPress = onKeyPress,
                         onDownAction = dispatchDown,
@@ -159,6 +161,7 @@ internal fun JiancaiQwertyLayout(
                     JiancaiQwertyLetterKey(
                         spec = spec,
                         isAsciiMode = isAsciiMode,
+                        shiftModeState = shiftModeState,
                         bridge = bridge,
                         onKeyPress = onKeyPress,
                         onDownAction = dispatchDown,
@@ -192,6 +195,7 @@ internal fun JiancaiQwertyLayout(
                     JiancaiQwertyLetterKey(
                         spec = spec,
                         isAsciiMode = isAsciiMode,
+                        shiftModeState = shiftModeState,
                         bridge = bridge,
                         onKeyPress = onKeyPress,
                         onDownAction = dispatchDown,
@@ -320,6 +324,7 @@ internal fun JiancaiQwertyLayout(
 private fun JiancaiQwertyLetterKey(
     spec: JiancaiQwertyKeySpec,
     isAsciiMode: Boolean,
+    shiftModeState: State<ShiftMode>,
     bridge: JiancaiActionBridge,
     onKeyPress: (String) -> Unit,
     onDownAction: (JiancaiQwertyKeySpec) -> Unit,
@@ -333,8 +338,12 @@ private fun JiancaiQwertyLetterKey(
 ) {
     val upVal = if (isAsciiMode) spec.enUp else spec.cnUp
     val downLabel = spec.bottomActionLabel ?: if (isAsciiMode) spec.enDown else spec.cnDown
-    val displayChar = remember(spec.letter) { spec.letter.uppercase() }
-    val centerItems = remember(spec.letter) { listOf(spec.letter.lowercase(), displayChar) }
+    val isLowercase = isAsciiMode && shiftModeState.value == ShiftMode.OFF
+    val displayChar = remember(spec.letter, isLowercase) {
+        if (isLowercase) spec.letter.lowercase() else spec.letter.uppercase()
+    }
+    val tileChar = if (isLowercase) null else spec.letter[0]
+    val centerItems = remember(spec.letter) { listOf(spec.letter.lowercase(), spec.letter.uppercase()) }
     val onTap = remember(spec.letter, onKeyPress) { { onKeyPress(spec.letter) } }
     val onUp = remember(bridge, upVal) { { _: String -> bridge.commitText(upVal) } }
     val onDown = remember(spec, onDownAction) { { _: String -> onDownAction(spec) } }
@@ -345,9 +354,9 @@ private fun JiancaiQwertyLetterKey(
     JiancaiKeyCap(
         modifier = modifier,
         centerLabel = displayChar,
-        letterTileChar = spec.letter[0],
+        letterTileChar = tileChar,
         letterTileHeight = letterTileHeight,
-        centerFontSize = letterFontSize,
+        centerFontSize = if (isLowercase) (letterFontSize.value * 1.06f).sp else letterFontSize,
         topHint = upVal,
         bottomHint = downLabel,
         topHintSize = topHintSize,
