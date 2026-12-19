@@ -47,11 +47,11 @@
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@mipmap/cyime_launcher_facet"
+        android:icon="@mipmap/jiancai_launcher"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:roundIcon="@mipmap/cyime_launcher_facet"
+        android:roundIcon="@mipmap/jiancai_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.Xime"
         tools:targetApi="31">
@@ -65,7 +65,7 @@
             android:exported="true"
             android:permission="android.permission.DUMP">
             <intent-filter>
-                <action android:name="com.cyletix.cyime.DEV_LEARNING" />
+                <action android:name="io.github.ttedjn.jiancaiime.DEV_LEARNING" />
             </intent-filter>
         </receiver>
         <receiver
@@ -129,7 +129,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconOriginal"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="true" android:exported="true"
-            android:icon="@mipmap/cyime_launcher_facet" android:label="@string/app_name">
+            android:icon="@mipmap/jiancai_launcher" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -445,7 +445,7 @@
             android:name="com.kingzcheung.xime.service.XimeInputMethodService"
             android:directBootAware="true"
             android:exported="true"
-            android:label="CyIME"
+            android:label="简彩输入法"
             android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />
