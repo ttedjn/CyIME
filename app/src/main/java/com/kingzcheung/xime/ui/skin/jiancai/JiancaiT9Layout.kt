@@ -27,11 +27,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
+import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.SideSymbolTarget
 import com.kingzcheung.xime.ui.keyboard.t9Delete
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 
@@ -91,6 +94,7 @@ internal fun JiancaiT9Layout(
     prefs: JiancaiPrefsState = JiancaiPrefsState(),
 ) {
     val fontFamily = rememberJiancaiFont()
+    val sideSymbols = LocalKeyboardInputPreferences.current.symbolsFor(SideSymbolTarget.T9) ?: T9_SIDE_SYMBOLS
     val options = controller.firstOptions
     val selectedOption = controller.selectedOption
     val isComposingDigits = options.isNotEmpty() || controller.inputBuffer.isNotEmpty()
@@ -189,7 +193,12 @@ internal fun JiancaiT9Layout(
                                 .verticalScroll(rememberScrollState())
                                 .padding(vertical = 3.dp),
                         ) {
-                            T9_SIDE_SYMBOLS.forEach { sym ->
+                            sideSymbols.forEach { sym ->
+                                val fontSize = when {
+                                    sym.length <= 2 -> 16.sp
+                                    sym.length <= 4 -> 13.sp
+                                    else -> 11.5.sp
+                                }
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -197,14 +206,17 @@ internal fun JiancaiT9Layout(
                                         .clickable {
                                             bridge.pressSound(sym)
                                             bridge.commitText(sym)
-                                        },
+                                        }
+                                        .padding(horizontal = 4.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = sym,
                                         color = JiancaiTokens.TextPrimary,
-                                        fontSize = 16.sp,
+                                        fontSize = fontSize,
                                         fontFamily = fontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         textAlign = TextAlign.Center,
                                     )
                                 }

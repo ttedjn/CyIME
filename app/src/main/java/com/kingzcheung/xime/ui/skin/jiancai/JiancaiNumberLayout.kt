@@ -3,6 +3,7 @@ package com.kingzcheung.xime.ui.skin.jiancai
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,9 +21,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
+import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.SideSymbolTarget
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 
 private data class JiancaiNumSpec(
@@ -71,6 +75,8 @@ internal fun JiancaiNumberLayout(
     prefs: JiancaiPrefsState = JiancaiPrefsState(),
 ) {
     val fontFamily = rememberJiancaiFont()
+    val customLeftSymbols = LocalKeyboardInputPreferences.current.symbolsFor(SideSymbolTarget.NUMBER)
+    val leftRailItems = customLeftSymbols ?: NUM_LEFT_OPS
 
     Column(
         modifier = modifier
@@ -79,8 +85,8 @@ internal fun JiancaiNumberLayout(
     ) {
         // 上 3 行（总宽 1044：左列 153 + 3×246=738 + 右列 153）
         Row(modifier = Modifier.fillMaxWidth().weight(3f)) {
-            // 左侧运算符号列（153）
-            Box(
+            // 左侧侧栏（153）：优先跟随「自定义按键 -> 数字侧栏」，未自定义时沿用默认运算符
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(153f)
                     .fillMaxHeight()
@@ -88,28 +94,40 @@ internal fun JiancaiNumberLayout(
                     .clip(RoundedCornerShape(JiancaiTokens.KeyCornerRadius))
                     .background(JiancaiTokens.KeySpecialBg),
             ) {
+                val itemHeight = if (leftRailItems.size <= 4) {
+                    (maxHeight / leftRailItems.size.coerceAtLeast(1)).coerceAtLeast(36.dp)
+                } else {
+                    (maxHeight / 4f).coerceAtLeast(36.dp)
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = 3.dp),
+                        .verticalScroll(rememberScrollState()),
                 ) {
-                    NUM_LEFT_OPS.forEach { op ->
+                    leftRailItems.forEach { op ->
+                        val fontSize = when {
+                            op.length <= 2 -> 18.sp
+                            op.length <= 4 -> 13.sp
+                            else -> 11.5.sp
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(36.dp)
+                                .height(itemHeight)
                                 .clickable {
                                     bridge.pressSound(op)
                                     bridge.commitText(op)
-                                },
+                                }
+                                .padding(horizontal = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = op,
                                 color = JiancaiTokens.TextPrimary,
-                                fontSize = 18.sp,
+                                fontSize = fontSize,
                                 fontFamily = fontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center,
                             )
                         }

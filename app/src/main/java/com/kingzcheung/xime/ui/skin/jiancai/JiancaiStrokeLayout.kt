@@ -20,9 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
+import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.SideSymbolTarget
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 
 private data class JiancaiStrokeKeySpec(
@@ -71,6 +74,7 @@ internal fun JiancaiStrokeLayout(
     prefs: JiancaiPrefsState = JiancaiPrefsState(),
 ) {
     val fontFamily = rememberJiancaiFont()
+    val sideSymbols = LocalKeyboardInputPreferences.current.symbolsFor(SideSymbolTarget.STROKE) ?: STROKE_SIDE_SYMBOLS
 
     Row(
         modifier = modifier
@@ -93,7 +97,12 @@ internal fun JiancaiStrokeLayout(
                             .verticalScroll(rememberScrollState())
                             .padding(vertical = 3.dp),
                     ) {
-                        STROKE_SIDE_SYMBOLS.forEach { sym ->
+                        sideSymbols.forEach { sym ->
+                            val fontSize = when {
+                                sym.length <= 2 -> 16.sp
+                                sym.length <= 4 -> 13.sp
+                                else -> 11.5.sp
+                            }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -101,14 +110,17 @@ internal fun JiancaiStrokeLayout(
                                     .clickable {
                                         bridge.pressSound(sym)
                                         bridge.commitText(sym)
-                                    },
+                                    }
+                                    .padding(horizontal = 4.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = sym,
                                     color = JiancaiTokens.TextPrimary,
-                                    fontSize = 16.sp,
+                                    fontSize = fontSize,
                                     fontFamily = fontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.Center,
                                 )
                             }
