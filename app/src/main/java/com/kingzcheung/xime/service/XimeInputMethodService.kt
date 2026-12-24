@@ -1580,8 +1580,26 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val screenW = resources.configuration.screenWidthDp
         val screenH = resources.configuration.screenHeightDp
         // 悬浮窗口的坐标宿主使用物理可见高度，而不是 configuration.screenHeightDp。
-        // 后者在 IME 已显示时可能已经被宿主窗口/系统栏裁过，再拿它限制悬浮卡片会导致顶部直接被截掉。
-        val physicalScreenDp = (resources.displayMetrics.heightPixels / resources.displayMetrics.density).roundToInt()
+        // 后者在 IME 已显示时可能已经被宿主窗口/系统栏裁过；同时在横屏首开时过滤掉残留的竖屏长边。
+        val decorForHeight = window.window?.decorView
+        val realMetricsForHeight = runCatching {
+            val imeDisplay = decorForHeight?.display
+            if (imeDisplay != null && imeDisplay.isValid) {
+                android.util.DisplayMetrics().also {
+                    @Suppress("DEPRECATION")
+                    imeDisplay.getRealMetrics(it)
+                }
+            } else null
+        }.getOrNull()
+        val hostHeightPx = resolveHostDisplayHeightPx(
+            displayMetricsWidthPx = resources.displayMetrics.widthPixels,
+            displayMetricsHeightPx = resources.displayMetrics.heightPixels,
+            decorHeightPx = decorForHeight?.height ?: 0,
+            realDisplayWidthPx = realMetricsForHeight?.widthPixels ?: 0,
+            realDisplayHeightPx = realMetricsForHeight?.heightPixels ?: 0,
+            isLandscape = isLandscape,
+        )
+        val physicalScreenDp = (hostHeightPx / resources.displayMetrics.density).roundToInt()
         val statusBarDp = tryGetStatusBarHeightDp(this, window.window)
         val effectiveH = if (isFloatingMode) (physicalScreenDp - statusBarDp).coerceAtLeast(1) else screenH
 
@@ -3234,17 +3252,30 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 SyncGlassPreeditState(keyboardPrefs, state, softTopEdge, roundedKeyboardTop, handwritingExpanded)
                 val screenHeightDp = resources.configuration.screenHeightDp
                 val windowDecor = window.window?.decorView
-                val realDisplayHeightPx = runCatching {
+                val realDisplayMetrics = runCatching {
                     val imeDisplay = windowDecor?.display
                     if (imeDisplay != null && imeDisplay.isValid) {
                         android.util.DisplayMetrics().also {
                             @Suppress("DEPRECATION")
                             imeDisplay.getRealMetrics(it)
-                        }.heightPixels
-                    } else 0
-                }.getOrDefault(0)
-                // DeX 外接屏或自由窗口下 Service.resources.displayMetrics 可能小于实际 IME 窗口所在屏幕高度，取真实显示高度上限确保容器铺满全屏。
-                val hostHeightPixels = maxOf(resources.displayMetrics.heightPixels, windowDecor?.height ?: 0, realDisplayHeightPx)
+                        }
+                    } else null
+                }.getOrNull()
+                val realDisplayWidthPx = realDisplayMetrics?.widthPixels ?: 0
+                val realDisplayHeightPx = realDisplayMetrics?.heightPixels ?: 0
+                val configIsLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ||
+                    resources.configuration.screenWidthDp > resources.configuration.screenHeightDp ||
+                    (realDisplayWidthPx > realDisplayHeightPx &&
+                        inputWindowWidthDp > minOf(resources.configuration.screenWidthDp, resources.configuration.screenHeightDp))
+                // DeX 外接屏或自由窗口下取真实显示高度上限，同时过滤横屏首开时残留的竖屏长边 heightPixels / decorView.height。
+                val hostHeightPixels = resolveHostDisplayHeightPx(
+                    displayMetricsWidthPx = resources.displayMetrics.widthPixels,
+                    displayMetricsHeightPx = resources.displayMetrics.heightPixels,
+                    decorHeightPx = windowDecor?.height ?: 0,
+                    realDisplayWidthPx = realDisplayWidthPx,
+                    realDisplayHeightPx = realDisplayHeightPx,
+                    isLandscape = configIsLandscape,
+                )
                 val physicalScreenDp = (hostHeightPixels / resources.displayMetrics.density).roundToInt()
                 val statusBarHeightDp = tryGetStatusBarHeightDp(this@XimeInputMethodService, window.window)
                 val visibleNavBarHeightDp = tryGetVisibleNavBarHeightDp(this@XimeInputMethodService, window.window)
@@ -4852,7 +4883,27 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             val activeBottom = keyboardBottomSpaceDp(state)
             // 悬浮模式必须让输入法宿主保持“物理可见全高”。
             // 不能在确认后又退回 configuration.screenHeightDp；那会把卡片上半部裁出 IME 宿主。
-            val physicalScreenDp = (resources.displayMetrics.heightPixels / resources.displayMetrics.density).roundToInt()
+            val isLandscapeNow = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ||
+                config.screenWidthDp > config.screenHeightDp
+            val decorForHeight = window.window?.decorView
+            val realMetricsForHeight = runCatching {
+                val imeDisplay = decorForHeight?.display
+                if (imeDisplay != null && imeDisplay.isValid) {
+                    android.util.DisplayMetrics().also {
+                        @Suppress("DEPRECATION")
+                        imeDisplay.getRealMetrics(it)
+                    }
+                } else null
+            }.getOrNull()
+            val hostHeightPx = resolveHostDisplayHeightPx(
+                displayMetricsWidthPx = resources.displayMetrics.widthPixels,
+                displayMetricsHeightPx = resources.displayMetrics.heightPixels,
+                decorHeightPx = decorForHeight?.height ?: 0,
+                realDisplayWidthPx = realMetricsForHeight?.widthPixels ?: 0,
+                realDisplayHeightPx = realMetricsForHeight?.heightPixels ?: 0,
+                isLandscape = isLandscapeNow,
+            )
+            val physicalScreenDp = (hostHeightPx / resources.displayMetrics.density).roundToInt()
             val statusBarDp = tryGetStatusBarHeightDp(this, window.window)
             val floatingHostHeight = (physicalScreenDp - statusBarDp).coerceAtLeast(1)
             val height = when {

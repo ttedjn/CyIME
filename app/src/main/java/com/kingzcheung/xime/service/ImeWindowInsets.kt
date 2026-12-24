@@ -111,6 +111,33 @@ internal fun tryGetStatusBarHeightDp(context: Context, imeWindow: Window?): Int 
 }
 
 /**
+ * 计算悬浮宿主物理高度（px），同时兼容 DeX/自由窗口与横屏首开：
+ * - 横屏下（如全屏游戏刚从竖屏切换过来），resources.displayMetrics.heightPixels 与 decorView.height
+ *   可能仍残留竖屏长边，若直接取 maxOf 会导致悬浮键盘首次打开偏高（heightBudget 误按竖屏长边计算）；
+ * - 按当前方向取短边/长边，同时保留 DeX 外接屏等更大同向显示高度。
+ */
+internal fun resolveHostDisplayHeightPx(
+    displayMetricsWidthPx: Int,
+    displayMetricsHeightPx: Int,
+    decorHeightPx: Int,
+    realDisplayWidthPx: Int,
+    realDisplayHeightPx: Int,
+    isLandscape: Boolean,
+): Int {
+    val realOrientedHeight = if (realDisplayWidthPx > 0 && realDisplayHeightPx > 0) {
+        if (isLandscape) minOf(realDisplayWidthPx, realDisplayHeightPx)
+        else maxOf(realDisplayWidthPx, realDisplayHeightPx)
+    } else 0
+    val metricsOrientedHeight = if (displayMetricsWidthPx > 0 && displayMetricsHeightPx > 0) {
+        if (isLandscape) minOf(displayMetricsWidthPx, displayMetricsHeightPx)
+        else maxOf(displayMetricsWidthPx, displayMetricsHeightPx)
+    } else displayMetricsHeightPx
+    val cap = maxOf(realOrientedHeight, metricsOrientedHeight)
+    val safeDecorHeight = if (isLandscape && cap > 0 && decorHeightPx > cap) 0 else decorHeightPx
+    return maxOf(metricsOrientedHeight, safeDecorHeight, realOrientedHeight).coerceAtLeast(1)
+}
+
+/**
  * 底部导航是哪一种。键盘高度、系统建议值、悬浮键盘下限、调节把手都用同一个结论（11-19 盘点：原来三处各有一套判断，
  * 自动档又把五条线索用「或」叠在一起，修一次「有缝」就多一台被挡的机型）。
  */
