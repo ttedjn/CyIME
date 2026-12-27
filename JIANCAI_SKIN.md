@@ -16,6 +16,7 @@
 - **图标资产**：`docs/icon_jiancai.png`、`app/src/main/res/drawable-nodpi/jiancai_launcher_full.png`、`mipmap-anydpi-v26/jiancai_launcher.xml`、`mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/jiancai_launcher.png`、`values/colors_jiancai.xml`
 - **皮肤代码**：`app/src/main/java/com/kingzcheung/xime/ui/skin/jiancai/`
   - `JiancaiPreferences.kt` / `JiancaiSettingsSection.kt`：独立 `jiancai_*` 偏好域（总开关、彩色工具栏、点按气泡、滑动角标、长按空格语音、退格跳过联想、Shift 点按循环、输入态左侧键变形）与设置页 3 卡片布局及 `JiancaiTakeoverBanner`
+  - `JiancaiSettingsSearch.kt`：按皮肤状态生成设置搜索索引，隐藏的原生外观项定位到简彩总开关，桌面图标独立可用。
   - `JiancaiTheme.kt`：色值令牌、字体/图标缓存（`fontLock` + O(1) `QWERTY_INDEX_MAP`）、`JiancaiKeyCallbackHolder`、原生 `ViewOverlay` 气泡（仅大写 `A–Z` 走位图、缓存原点坐标）、`graphicsLayer()` 单键重绘隔离
   - `JiancaiActionExecutor.kt`：百度 `F1~F84` / `Z+*` 动作桥接与长按语音会话控制
   - `JiancaiSpaceAndDelete.kt`：空格（光标拖动、上滑 `0`/切换、长按语音、上滑切应用防误触 `shouldTapSpaceOnRelease`）、退格（连删、左滑清空、上滑全选），均带 `graphicsLayer()` 隔离
@@ -40,6 +41,8 @@
 | `app/src/main/java/com/kingzcheung/xime/security/InstallIntegrity.kt` | 信任构建注入的 `SELF_SIGNER_SHA256` 自签名包 |
 | `app/src/main/java/com/kingzcheung/xime/settings/SettingsPreferences.kt` | 新增 `KEY_JIANCAI_SKIN`（不改原生默认值） |
 | `app/src/main/java/com/kingzcheung/xime/ui/settings/ThemeSettingsScreen.kt` | 挂载 `JiancaiSettingsSection`，开启简彩时收起冲突的原生外观设置 |
+| `app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsSearch.kt` | 搜索结果使用简彩动态索引，不改动上游静态索引 |
+| `app/src/main/java/com/kingzcheung/xime/ui/settings/InputExperienceSettings.kt` | 简彩开启时退格项改为跳转提示，标明长按空格原生选项的适用范围 |
 | `app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsMainScreen.kt` | 首页状态提示当前简彩皮肤状态 |
 | `app/src/main/java/com/kingzcheung/xime/ui/settings/LayoutDisplaySettingsScreen.kt` | 顶部展示 `JiancaiTakeoverBanner`（键盘布局/候选词接管提示） |
 | `app/src/main/java/com/kingzcheung/xime/ui/settings/KeyGestureSettings.kt` | 顶部展示 `JiancaiTakeoverBanner`（按键与手势接管提示） |

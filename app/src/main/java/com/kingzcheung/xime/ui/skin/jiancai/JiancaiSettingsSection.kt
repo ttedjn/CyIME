@@ -14,19 +14,14 @@ import androidx.compose.material.icons.twotone.TypeSpecimen
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.settings.SettingsPreferences
-import com.kingzcheung.xime.ui.settings.SettingsItem
 import com.kingzcheung.xime.ui.settings.SettingsNote
 import com.kingzcheung.xime.ui.settings.SettingsRowDivider
 import com.kingzcheung.xime.ui.settings.SettingsSection
-import com.kingzcheung.xime.ui.settings.SettingsStatusTone
 import com.kingzcheung.xime.ui.settings.SettingsToggleItem
 
 /**
@@ -35,29 +30,27 @@ import com.kingzcheung.xime.ui.settings.SettingsToggleItem
  */
 @Composable
 internal fun JiancaiSettingsSection(
-    enabled: Boolean,
-    onEnabledChange: (Boolean) -> Unit,
+    prefsState: JiancaiPrefsState,
     onConfigChanged: () -> Unit,
 ) {
     val context = LocalContext.current
-    var prefsState by remember(context) { mutableStateOf(JiancaiPreferences.read(context)) }
+    val enabled = prefsState.enabled
     val sttEnabled = remember(context) { SettingsPreferences.isSttEnabled(context) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsSection(title = "皮肤移植（独立外观）") {
+        SettingsSection(title = "简彩皮肤") {
             SettingsToggleItem(
                 icon = Icons.TwoTone.AutoAwesome,
                 title = "简彩丨深 Amk 皮肤",
                 subtitle = if (enabled) {
-                    "已开启：由简彩独立接管键盘外观、键位比例、固定滑动手势与以下专属配置；关闭后立即恢复 CyIME 原生外观与全部自由设置。"
+                    "使用简彩配色、键位和手势。关闭后恢复原生外观设置，以下选项会保留。"
                 } else {
-                    "完整还原百度输入法「简彩丨深 Amk」全套键盘比例、配色、图标与四向滑动手势（长按顶栏设置按钮仍可打开 CyIME 工具菜单）"
+                    "开启后可设置简彩工具栏、气泡、角标和手势。原生设置会保留。"
                 },
                 checked = enabled,
                 onCheckedChange = { checked ->
                     JiancaiPreferences.setSkinEnabled(context, checked)
-                    prefsState = JiancaiPreferences.read(context)
-                    onEnabledChange(checked)
+                    onConfigChanged()
                 },
             )
 
@@ -70,7 +63,6 @@ internal fun JiancaiSettingsSection(
                     checked = prefsState.colorfulToolbar,
                     onCheckedChange = { checked ->
                         JiancaiPreferences.setColorfulToolbar(context, checked)
-                        prefsState = prefsState.copy(colorfulToolbar = checked)
                         onConfigChanged()
                     },
                 )
@@ -82,7 +74,6 @@ internal fun JiancaiSettingsSection(
                     checked = prefsState.showPressBubble,
                     onCheckedChange = { checked ->
                         JiancaiPreferences.setShowPressBubble(context, checked)
-                        prefsState = prefsState.copy(showPressBubble = checked)
                         onConfigChanged()
                     },
                 )
@@ -94,7 +85,6 @@ internal fun JiancaiSettingsSection(
                     checked = prefsState.showSwipeHints,
                     onCheckedChange = { checked ->
                         JiancaiPreferences.setShowSwipeHints(context, checked)
-                        prefsState = prefsState.copy(showSwipeHints = checked)
                         onConfigChanged()
                     },
                 )
@@ -110,7 +100,6 @@ internal fun JiancaiSettingsSection(
                     checked = prefsState.composingMorphLeftKeys,
                     onCheckedChange = { checked ->
                         JiancaiPreferences.setComposingMorphLeftKeys(context, checked)
-                        prefsState = prefsState.copy(composingMorphLeftKeys = checked)
                         onConfigChanged()
                     },
                 )
@@ -126,7 +115,6 @@ internal fun JiancaiSettingsSection(
                     checked = prefsState.shiftCycleOnTap,
                     onCheckedChange = { checked ->
                         JiancaiPreferences.setShiftCycleOnTap(context, checked)
-                        prefsState = prefsState.copy(shiftCycleOnTap = checked)
                         onConfigChanged()
                     },
                 )
@@ -135,11 +123,10 @@ internal fun JiancaiSettingsSection(
                     icon = Icons.TwoTone.GraphicEq,
                     title = "长按空格触发语音",
                     subtitle = "按住空格不放进入语音输入并显示声波浮窗，上滑取消，左右滑仍移动光标（不会连发空格）",
-                    checked = prefsState.spaceLongPressVoice,
+                    checked = sttEnabled && prefsState.spaceLongPressVoice,
                     lockMessage = if (!sttEnabled) "需先在「语音转文本」中开启语音功能" else null,
                     onCheckedChange = { checked ->
                         JiancaiPreferences.setSpaceLongPressVoice(context, checked)
-                        prefsState = prefsState.copy(spaceLongPressVoice = checked)
                         onConfigChanged()
                     },
                 )
@@ -147,11 +134,10 @@ internal fun JiancaiSettingsSection(
                 SettingsToggleItem(
                     icon = Icons.TwoTone.Tune,
                     title = "退格直接删编码/字（跳过联想）",
-                    subtitle = "有联想词时按退格或清空键直接删字并消除联想，不影响原生「输入体验」中的对应开关",
+                    subtitle = "有联想词时直接删字并清除联想。关闭皮肤后恢复「按键与手势」中的退格设置。",
                     checked = prefsState.deleteSkipsAssociation,
                     onCheckedChange = { checked ->
                         JiancaiPreferences.setDeleteSkipsAssociation(context, checked)
-                        prefsState = prefsState.copy(deleteSkipsAssociation = checked)
                         onConfigChanged()
                     },
                 )
@@ -166,12 +152,12 @@ internal fun JiancaiSettingsSection(
                         text = "已由简彩皮肤固定接管（原生设置页原值已保留，关闭简彩即可恢复）：\n" +
                             "• 外观：显示模式、配色方案、玻璃材质、顶部圆角、键帽大小写、字号\n" +
                             "• 键位：26 键底排（123/!@# 对调、逗号句号显隐）、中排分号、分体键盘与数字行、九键/笔画 0 键与大回车、数字盘 789 顺序\n" +
-                            "• 手势与候选：键上滑动与角标输入方式、自定义符号、长按空格模式、退格下滑方向、回车左滑换行/上滑收起、候选字号与拼音注释",
+                            "• 手势与候选：键上滑动与角标输入方式、字母键滑动符号、长按空格模式、退格下滑方向、回车左滑换行/上滑收起、候选字号与拼音注释",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "仍跟随 CyIME 原生设置：Rime 方案与双拼、辅助码、语音识别引擎与模型、剪贴板、手写、词库、振动与音效、连删速度、光标拖动灵敏度。",
+                        text = "九键、数字和笔画键盘可自定义侧栏符号。以下选项仍跟随原生设置：Rime 方案与双拼、辅助码、语音识别引擎与模型、剪贴板、手写、词库、振动与音效、连删速度、光标拖动灵敏度。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -186,47 +172,19 @@ internal fun JiancaiSettingsSection(
  */
 @Composable
 internal fun JiancaiNativeAppearanceLockedCard() {
-    SettingsSection(title = "原生外观与配色") {
-        SettingsToggleItem(
-            icon = Icons.TwoTone.Keyboard,
-            title = "已由「简彩丨深 Amk 皮肤」接管",
-            subtitle = "关闭上方「简彩丨深 Amk 皮肤」总开关后，即可恢复调节原生显示模式、玻璃材质、配色方案、背景图与按键形状。",
-            checked = false,
-            enabled = false,
-            onCheckedChange = {},
-        )
-    }
+    SettingsNote("如需修改原生配色、玻璃效果、背景图或按键形状，请先关闭上方的简彩皮肤。桌面图标可独立设置。")
 }
 
-/**
- * 在「键盘布局 / 按键与手势 / 候选词」顶部展示的轻量提示条，避免用户在原生设置页里误调未生效项。
- */
 @Composable
-internal fun JiancaiTakeoverBanner(
-    scopeLabel: String,
-    onOpenSettings: (() -> Unit)? = null,
-) {
+internal fun JiancaiTakeoverBanner(scopeLabel: String) {
     val detail = when (scopeLabel) {
-        "键盘布局" -> "26 键底排/分号/分体/数字行、九键与笔画 0 键及数字盘 789 顺序当前由简彩接管；相关可调项已集中到「主题与外观」。"
-        "按键与手势" -> "键上滑动、角标输入方式、自定义符号与长按空格/退格下滑手势当前由简彩接管；相关独立开关已集中到「主题与外观」。"
-        "候选词" -> "候选字号、间距、拼音注释及上方编码条当前由简彩接管（日语假名/注音/全屏手写仍用原生）。"
-        else -> "当前页面的部分设置项由「简彩丨深 Amk 皮肤」接管；关闭简彩即可恢复原生设置。"
+        "键盘布局" -> "简彩使用固定底排和数字键顺序。九键、数字和笔画键盘仍可自定义侧栏符号。"
+        "按键与手势" -> "简彩使用固定滑动手势。角标、Shift、长按空格和退格可在简彩设置中调整。"
+        "候选词" -> "简彩候选栏使用固定字号、间距和编码条样式。"
+        else -> "部分选项仅适用于原生键盘。"
     }
-    if (onOpenSettings != null) {
-        SettingsSection(title = "简彩皮肤接管提示") {
-            SettingsItem(
-                icon = Icons.TwoTone.AutoAwesome,
-                title = "部分「$scopeLabel」项暂由简彩接管",
-                subtitle = detail,
-                status = "已接管",
-                statusTone = SettingsStatusTone.WARNING,
-                onClick = onOpenSettings,
-                showArrow = true,
-            )
-        }
-    } else {
-        SettingsNote(
-            text = "提示：「简彩丨深 Amk 皮肤」开启中，$detail",
-        )
-    }
+    SettingsNote(
+        text = detail + "前往「主题与外观」调整或关闭简彩皮肤。",
+        jumps = listOf("主题与外观"),
+    )
 }

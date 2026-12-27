@@ -821,7 +821,9 @@ internal fun SettingsSearchField(query: String, onQueryChange: (String) -> Unit,
 internal fun SettingsSearchResults(query: String, onOpen: (SettingsSearchEntry) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val english = com.kingzcheung.xime.ui.i18n.LocalUiTranslations.current
-    val results = withJapaneseState(withCaptionPluginState(searchSettings(query, english = english),
+    val skinEnabled = com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiSkinEnabled()
+    val index = remember(skinEnabled) { com.kingzcheung.xime.ui.skin.jiancai.jiancaiSearchIndex(skinEnabled) }
+    val results = withJapaneseState(withCaptionPluginState(searchSettings(query, index, english = english),
         com.kingzcheung.xime.ui.caption.CaptionPlugin.isActive(context)),
         com.kingzcheung.xime.settings.LanguagePreferences.japaneseOn(context))
     if (results.isEmpty()) {

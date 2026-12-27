@@ -21,6 +21,27 @@ import org.robolectric.annotation.Config
 class JiancaiPreferencesAndBridgeTest {
     private lateinit var context: Context
 
+    @Test
+    fun `search targets visible settings for each skin state`() {
+        val active = jiancaiSearchIndex(true)
+        val native = jiancaiSearchIndex(false)
+        val toggle = "简彩丨深 Amk 皮肤"
+        assertTrue(native.any { it.title == toggle })
+        val matches = com.kingzcheung.xime.ui.settings.searchSettings("简彩", active)
+        assertEquals(toggle, matches.first().title)
+        assertEquals(8, matches.size)
+        assertTrue(matches.all { it.anchor == it.title })
+        assertEquals(toggle, active.single { it.title == "玻璃效果" }.anchor)
+        assertEquals("玻璃效果", native.single { it.title == "玻璃效果" }.anchor)
+        assertEquals("图标设置", active.single { it.title == "图标设置" }.anchor)
+        assertEquals(1, active.count { it.title == "点按弹出气泡" })
+        assertFalse(native.any { it.title == "工具栏彩色图标" })
+        val delete = com.kingzcheung.xime.ui.settings.searchSettings("退格直接删字", active).first()
+        assertEquals(com.kingzcheung.xime.ui.settings.SettingsRoutes.Theme, delete.target)
+        assertEquals("退格直接删编码/字（跳过联想）", delete.anchor)
+        assertTrue(native.single { it.title == "退格直接删字" }.target.endsWith("page=gestures"))
+    }
+
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()

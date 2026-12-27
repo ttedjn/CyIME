@@ -99,9 +99,7 @@ private fun ThemeSettingsPage(
             viewModel.setColorTheme(com.kingzcheung.xime.ui.theme.CustomImageTheme.ID)
         } else viewModel.setColorTheme(theme.id)
     }
-    var jiancaiEnabled by remember {
-        mutableStateOf(com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreferences.isSkinEnabled(context))
-    }
+    val jiancaiPrefs = com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiPrefsState()
     KeyboardSettingsScaffold("主题与外观", onBack, preview = previewTheme == null && !showGlassSettings) { modifier ->
         val listState = rememberSettingsSearchListState()
         LazyColumn(
@@ -113,15 +111,11 @@ private fun ThemeSettingsPage(
         ) {
             item {
                 com.kingzcheung.xime.ui.skin.jiancai.JiancaiSettingsSection(
-                    enabled = jiancaiEnabled,
-                    onEnabledChange = { checked ->
-                        jiancaiEnabled = checked
-                        onThemeChanged()
-                    },
+                    prefsState = jiancaiPrefs,
                     onConfigChanged = onThemeChanged,
                 )
             }
-            if (jiancaiEnabled) {
+            if (jiancaiPrefs.enabled) {
                 item {
                     com.kingzcheung.xime.ui.skin.jiancai.JiancaiNativeAppearanceLockedCard()
                 }

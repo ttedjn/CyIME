@@ -183,20 +183,24 @@ internal fun InputExperienceSettings(
             divider()
             Column(Modifier.settingsSearchAnchor("退格直接删字", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("退格直接删字", style = MaterialTheme.typography.titleSmall)
-                        Text("有联想词时，退格直接删字",
-                            style = MaterialTheme.typography.bodySmall)
-                        if (!predictionOn) Text("「智能联想」关着，这项不起作用。",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiSkinEnabled()) {
+                    SettingsNote("退格直接删字由简彩控制，请到「主题与外观」调整。", jumps = listOf("主题与外观"))
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("退格直接删字", style = MaterialTheme.typography.titleSmall)
+                            Text("有联想词时，退格直接删字",
+                                style = MaterialTheme.typography.bodySmall)
+                            if (!predictionOn) Text("「智能联想」关着，这项不起作用。",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = deleteSkipsAssociation, colors = settingsSwitchColors(),
+                            modifier = Modifier.testTag("delete-skips-association"), onCheckedChange = {
+                                deleteSkipsAssociation = it; SettingsPreferences.setDeleteSkipsAssociation(context, it)
+                            })
                     }
-                    Switch(checked = deleteSkipsAssociation, colors = settingsSwitchColors(),
-                        modifier = Modifier.testTag("delete-skips-association"), onCheckedChange = {
-                            deleteSkipsAssociation = it; SettingsPreferences.setDeleteSkipsAssociation(context, it)
-                        })
+                    DeleteSkipsAssociationLegend(deleteSkipsAssociation)
                 }
-                DeleteSkipsAssociationLegend(deleteSkipsAssociation)
             }
             divider()
             Column(Modifier.settingsSearchAnchor("删字后给同音字", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(),
@@ -268,6 +272,9 @@ internal fun InputExperienceSettings(
             // 长按空格三选一 + 「键盘面板滑动光标」开关，存的值不变，见 CursorChoices。
             Column(Modifier.settingsSearchAnchor("长按空格", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("长按空格", style = MaterialTheme.typography.titleSmall)
+                if (com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiSkinEnabled()) {
+                    SettingsNote("简彩空格左右滑动光标，长按语音可在「主题与外观」调整。以下选项用于原生键盘。", jumps = listOf("主题与外观"))
+                }
                 val spaceHold = com.kingzcheung.xime.ui.keyboard.CursorChoices.spaceHold(settings)
                 Row(Modifier.fillMaxWidth().choiceCardRowHeight(132.dp).testTag("space-hold-options"),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
