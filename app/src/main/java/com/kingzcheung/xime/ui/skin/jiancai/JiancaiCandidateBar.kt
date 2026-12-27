@@ -1,8 +1,10 @@
 package com.kingzcheung.xime.ui.skin.jiancai
 
 import android.view.WindowManager
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -553,9 +555,11 @@ private class CandidateClickHolder(
     var hasCandidates: Boolean,
     var hasAssociation: Boolean,
     var onCandidateSelect: (Int) -> Unit,
+    var onCandidateLongClick: ((Int) -> Unit)?,
     var onAssociationSelect: (Int) -> Unit,
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun JiancaiCandidateBar(
     candidateState: State<CandidateState>,
@@ -567,6 +571,7 @@ internal fun JiancaiCandidateBar(
     onToggleExpandCandidates: (() -> Unit)? = null,
     onClearAssociation: (() -> Unit)? = null,
     onCandidateSelect: (Int) -> Unit,
+    onCandidateLongClick: ((Int) -> Unit)? = null,
     onAssociationSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -584,12 +589,13 @@ internal fun JiancaiCandidateBar(
     }
     val hasAssociation = associationWords.isNotEmpty()
     val clickHolder = remember {
-        CandidateClickHolder(bridge, hasCandidates, hasAssociation, onCandidateSelect, onAssociationSelect)
+        CandidateClickHolder(bridge, hasCandidates, hasAssociation, onCandidateSelect, onCandidateLongClick, onAssociationSelect)
     }
     clickHolder.bridge = bridge
     clickHolder.hasCandidates = hasCandidates
     clickHolder.hasAssociation = hasAssociation
     clickHolder.onCandidateSelect = onCandidateSelect
+    clickHolder.onCandidateLongClick = onCandidateLongClick
     clickHolder.onAssociationSelect = onAssociationSelect
 
     val holdingComposing = !hasCandidates && !hasAssociation &&
@@ -631,6 +637,7 @@ internal fun JiancaiCandidateBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val itemEnabled = hasCandidates || hasAssociation
+            val enableLongClick = hasCandidates && onCandidateLongClick != null
             visibleWords.forEachIndexed { idx, word ->
                 key(idx) {
                     val isFirst = idx == 0 && hasCandidates
@@ -641,14 +648,24 @@ internal fun JiancaiCandidateBar(
                             else clickHolder.onAssociationSelect(idx)
                         }
                     }
+                    val onLongClick = remember(clickHolder, idx, enableLongClick) {
+                        if (!enableLongClick) null else {
+                            {
+                                if (clickHolder.hasCandidates) {
+                                    clickHolder.onCandidateLongClick?.invoke(idx)
+                                }
+                            }
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .clickable(
+                            .combinedClickable(
                                 interactionSource = null,
                                 indication = null,
                                 enabled = itemEnabled,
                                 onClick = onClick,
+                                onLongClick = onLongClick,
                             )
                             .padding(horizontal = 2.dp),
                         contentAlignment = Alignment.Center,

@@ -141,6 +141,7 @@ internal fun JiancaiTopBar(
     onToggleExpandCandidates: (() -> Unit)? = null,
     onClearAssociation: (() -> Unit)? = null,
     onCandidateSelect: (Int) -> Unit,
+    onCandidateLongClick: ((Int) -> Unit)? = null,
     onAssociationSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -154,6 +155,7 @@ internal fun JiancaiTopBar(
         onToggleExpandCandidates = onToggleExpandCandidates,
         onClearAssociation = onClearAssociation,
         onCandidateSelect = onCandidateSelect,
+        onCandidateLongClick = onCandidateLongClick,
         onAssociationSelect = onAssociationSelect,
         modifier = modifier,
     )

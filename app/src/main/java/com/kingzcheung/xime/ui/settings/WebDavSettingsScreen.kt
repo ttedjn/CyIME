@@ -69,6 +69,7 @@ fun WebDavSettingsContent(onBack: () -> Unit) {
     var includePersonal by remember { mutableStateOf(BackupChoices.includePersonal(context)) }
     var includeClipboardHistory by remember { mutableStateOf(BackupChoices.includeClipboardHistory(context)) }
     var busy by remember { mutableStateOf<String?>(null) }
+    var testResult by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var backups by remember { mutableStateOf<List<WebDavBackup.Entry>?>(null) }
     var pendingRestore by remember { mutableStateOf<String?>(null) }
@@ -160,32 +161,43 @@ fun WebDavSettingsContent(onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("坚果云：地址填 ${WebDav.JIANGUOYUN_URL}，账号是登录邮箱，密码在坚果云网页「账户信息 › 安全选项 › 第三方应用管理」里生成，不是登录密码。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth().testTag("webdav-url"),
+                    OutlinedTextField(url, { url = it; testResult = null }, Modifier.fillMaxWidth().testTag("webdav-url"),
                         label = { Text("服务器地址") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                    OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth().testTag("webdav-user"),
+                    OutlinedTextField(user, { user = it; testResult = null }, Modifier.fillMaxWidth().testTag("webdav-user"),
                         label = { Text("账号") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().testTag("webdav-password"),
+                    OutlinedTextField(password, { password = it; testResult = null }, Modifier.fillMaxWidth().testTag("webdav-password"),
                         label = { Text("应用密码") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                    OutlinedTextField(folder, { folder = it }, Modifier.fillMaxWidth().testTag("webdav-folder"),
+                    OutlinedTextField(folder, { folder = it; testResult = null }, Modifier.fillMaxWidth().testTag("webdav-folder"),
                         label = { Text("网盘里的文件夹") }, singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(enabled = busy == null, modifier = Modifier.testTag("webdav-save"), onClick = {
                             val config = WebDav.Config(url.trim(), user.trim(), password, folder.trim().ifBlank { WebDav.DEFAULT_FOLDER })
                             WebDav.save(context, config)
                             configured = config.configured
+                            testResult = null
                             com.kingzcheung.xime.clipboard.sync.ClipboardRelayChannel.accountChanged(context)
                             run("test") {
                                 val problem = withContext(Dispatchers.IO) {
                                     com.kingzcheung.xime.webdav.WebDavClient(config).test()
                                 }
-                                problem?.let { "连不上：$it" } ?: "已保存，连接正常"
+                                val resultText = problem?.let { "连不上：$it" } ?: "已保存，连接正常"
+                                testResult = resultText to (problem != null)
+                                ""
                             }
                         }) { Text("保存并测试") }
                     }
                     if (busy == "test") Text("正在连接…", style = MaterialTheme.typography.bodySmall)
+                    testResult?.let { (text, isError) ->
+                        Text(
+                            text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("webdav-test-message"),
+                        )
+                    }
                 }
             })
 

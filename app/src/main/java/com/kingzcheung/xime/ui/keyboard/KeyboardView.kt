@@ -2468,6 +2468,28 @@ fun KeyboardView(
                                     else callbacks.candidateMenu.updatedTapIndex(cs, index, false) ?: index
                                 callbacks.onCandidateSelect(resolved)
                             },
+                            onCandidateLongClick = { index ->
+                                if (sentenceEdit != null) return@JiancaiTopBar
+                                val word = cs.candidates.getOrNull(index)
+                                if (!word.isNullOrEmpty()) {
+                                    onHapticFeedback?.invoke()
+                                    val first = index == 0
+                                    val parts = sentenceParts(callbacks, cs, word, first = first, state.inputProfile, inputPreferences.sentenceDragEdit)
+                                    val swap = if (glossSwap) null else t9SameReadingSwap(callbacks, cs, word, first, state.inputProfile,
+                                        state.isAsciiMode) { start, end -> openT9SameReading(start, end, cs) }
+                                    val tones = emojiTones(callbacks, cs, word, state.inputProfile) { toned ->
+                                        if (callbacks.isCandidateSnapshotCurrent(cs)) callbacks.onEmojiCandidateTone?.invoke(
+                                            index, false, word, toned)
+                                    }
+                                    deletePending = DeletePendingWord(word, pin = pinChoice(callbacks, cs, word), parts = parts, swap = swap, tones = tones) {
+                                        if (!callbacks.isCandidateSnapshotCurrent(cs)) {
+                                            android.widget.Toast.makeText(keyboardContext, "选词状态已变化，请重试", android.widget.Toast.LENGTH_SHORT).show()
+                                            return@DeletePendingWord
+                                        }
+                                        callbacks.onCandidateDelete?.invoke(index)
+                                    }
+                                }
+                            },
                             onAssociationSelect = { index ->
                                 callbacks.onAssociationSelect?.invoke(index)
                             },
