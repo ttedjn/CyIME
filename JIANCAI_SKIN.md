@@ -81,4 +81,4 @@
 ## 跟随上游更新
 
 - **本地同步**：执行 `.\scripts\sync_upstream.ps1`（使用 `git merge --no-edit` 策略，冲突仅限上表极少数 Hook 行）。若上游升级 `librime` 补丁，先在 `app/src/main/jni/librime` 内确认旧补丁并 `git checkout -- .` 后再构建。
-- **GitHub Actions**：`.github/workflows/jiancai-sync-build.yml` 支持定时/手动触发（`sync_upstream` 默认 `false`），自动执行单测与 `arm64-v8a` APK 构建。
+- **GitHub Actions**：`.github/workflows/jiancai-sync-build.yml` 已关闭定时触发与无用 Debug 打包，push 仅跑核心单测；手动 `workflow_dispatch` 可按需勾选 `sync_upstream` / `build_release`（输出 `arm64-v8a` Release APK）。

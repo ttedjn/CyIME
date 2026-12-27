@@ -10,9 +10,10 @@ on:
         description: 'Merge upstream Cyletix/CyIME main before building'
         type: boolean
         default: false
-  schedule:
-    # Weekly Monday 02:00 UTC check & build
-    - cron: '0 2 * * 1'
+      build_release:
+        description: 'Build arm64-v8a Release APK (uses ephemeral debug keystore unless secret is configured)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -30,7 +31,7 @@ jobs:
           fetch-depth: 0
 
       - name: Sync with upstream Cyletix/CyIME (main)
-        if: ${{ github.event_name != 'push' && (github.event_name == 'schedule' || inputs.sync_upstream) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.sync_upstream }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -98,6 +99,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Ensure debug keystore exists for self-signed Release verification
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_release }}
         run: |
           if [ ! -f "$HOME/.android/debug.keystore" ]; then
             mkdir -p "$HOME/.android"
@@ -122,20 +124,12 @@ jobs:
           --tests "com.kingzcheung.xime.ui.keyboard.SpaceVoiceLockZoneTest"
           --no-daemon
 
-      - name: Build Debug APKs
-        run: ./gradlew :app:assembleDebug --no-daemon
-
-      - name: Build Release APKs (R8 Optimized)
+      - name: Build Release APK (arm64-v8a, R8 Optimized)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_release }}
         run: ./gradlew :app:assembleRelease -x prepareOfflineTranslateLibraries --no-daemon
 
-      - name: Upload Jiancai Skin Debug APKs
-        uses: actions/upload-artifact@v7
-        with:
-          name: cyime-jiancai-debug-apks
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 14
-
-      - name: Upload Jiancai Skin Release APKs
+      - name: Upload Jiancai Skin Release APK
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_release }}
         uses: actions/upload-artifact@v7
         with:
           name: cyime-jiancai-release-apks

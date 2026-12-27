@@ -45,7 +45,7 @@ try {
     git submodule update --init --recursive
 
     if ($BuildDebug) {
-        .\gradlew.bat assembleDebug --no-daemon
+        .\gradlew.bat assembleDebug -x prepareOfflineTranslateLibraries --no-daemon
     }
 
     Write-Host "Sync complete! If you maintain a GitHub fork, push with: git push origin jiancai-skin"
