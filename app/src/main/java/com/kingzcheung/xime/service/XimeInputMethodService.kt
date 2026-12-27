@@ -492,6 +492,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private val backgroundMotionGame = mutableStateOf(false)
     /** 动态背景的钟只在键盘窗口显示时走。 */
     private val backgroundMotionWindowShown = mutableStateOf(false)
+    private val jiancaiShowMotion = com.kingzcheung.xime.ui.skin.jiancai.JiancaiShowMotion()
     /** Between onWindowShown and onWindowHidden; the stall watchdog runs only then. */
     private var imeWindowShown = false
     /**
@@ -3150,6 +3151,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         splitGapAnchorOrigin = null
         fixedSideControlBounds = emptyList()
         navigationUnderlay.setCard(null)
+        jiancaiShowMotion.stop()
         keyboardContainer = VoiceKeyboardContainer(
             context = this,
             acceptTouchDown = { downTime ->
@@ -6792,6 +6794,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onWindowHidden() {
+        jiancaiShowMotion.stop()
         if (directBootLocked) {
             super.onWindowHidden()
             imeWindowShown = false
@@ -6884,6 +6887,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         com.kingzcheung.xime.gloss.CandidateGlossary.physicalShiftHeld.value = false
         // 键盘一出来 CPU 测速就停（设置页里测到一半也停），不和打字抢 CPU。
         com.kingzcheung.xime.runtime.adaptation.CpuBenchmarkRunner.keyboardShown = true
+        if (!imeWindowShown && ::keyboardContainer.isInitialized) {
+            jiancaiShowMotion.start(keyboardContainer) { uiState.value }
+        }
         backgroundMotionWindowShown.value = true
         imeWindowShown = true
         // 同一个框收起再弹出时，可能没有新的 onStartInput。
@@ -7567,6 +7573,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onDestroy() {
+        jiancaiShowMotion.stop()
         ImeServiceLiveness.alive = false
         cancelDirectBootUnlock?.invoke()
         cancelDirectBootUnlock = null

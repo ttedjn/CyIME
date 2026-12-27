@@ -23,7 +23,7 @@ class JiancaiPreferencesAndBridgeTest {
 
     @Test
     fun `search targets visible settings for each skin state`() {
-        val active = jiancaiSearchIndex(true)
+        val active = jiancaiSearchIndex(true, reboundSupported = false)
         val native = jiancaiSearchIndex(false)
         val toggle = "简彩丨深 Amk 皮肤"
         assertTrue(native.any { it.title == toggle })
@@ -40,6 +40,39 @@ class JiancaiPreferencesAndBridgeTest {
         assertEquals(com.kingzcheung.xime.ui.settings.SettingsRoutes.Theme, delete.target)
         assertEquals("退格直接删编码/字（跳过联想）", delete.anchor)
         assertTrue(native.single { it.title == "退格直接删字" }.target.endsWith("page=gestures"))
+    }
+
+    @Test
+    fun reboundMatchesRecordingAndSettlesOnce() {
+        assertEquals(6, reboundDistancePx(1280))
+        assertEquals(8, reboundDistancePx(3000))
+        assertEquals(0f, reboundRelease(0.55f), 0f)
+        assertEquals(1f, reboundRelease(1f), 0f)
+        val frames = (0..100).map { reboundRelease(it / 100f) }
+        assertTrue(frames.zipWithNext().all { (a, b) -> a <= b && b in 0f..1f })
+    }
+
+    @Test
+    fun reboundSkipsFloatingAndSpecialPanels() {
+        val fixed = com.kingzcheung.xime.service.InputUIState()
+        assertTrue(needsRebound(fixed))
+        assertFalse(needsRebound(fixed.copy(isFloatingMode = true)))
+        assertFalse(needsRebound(fixed.copy(voiceCollapsed = true)))
+        assertFalse(needsRebound(fixed.copy(handwritingExpanded = true)))
+        assertFalse(needsRebound(fixed.copy(showKeyboardResize = true)))
+        assertFalse(needsRebound(fixed.copy(keyboardOpacity = 0.7f)))
+    }
+
+    @Test
+    fun reboundIsIndependentAndSearchableOnlyWhenSupported() {
+        JiancaiPreferences.setReboundEnabled(context, true)
+        assertTrue(JiancaiPreferences.read(context).reboundEnabled)
+        JiancaiPreferences.setReboundEnabled(context, false)
+        assertFalse(JiancaiPreferences.read(context).reboundEnabled)
+        assertTrue(JiancaiPreferences.isSkinEnabled(context))
+        for (skin in listOf(true, false)) for (supported in listOf(true, false)) {
+            assertEquals(skin && supported, jiancaiSearchIndex(skin, supported).any { it.title == "减轻键盘弹出回弹" })
+        }
     }
 
     @Before

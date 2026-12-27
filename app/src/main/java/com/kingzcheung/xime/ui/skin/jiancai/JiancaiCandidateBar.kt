@@ -57,7 +57,6 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -385,7 +384,7 @@ internal fun JiancaiPreeditPopup(
             isOutsideTouchable = false
             isClippingEnabled = false
             isAttachedInDecor = false
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (com.kingzcheung.xime.platform.AndroidPlatform.popupScreenLayout) {
                 setIsLaidOutInScreen(true)
             }
             animationStyle = 0

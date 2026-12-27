@@ -5,7 +5,7 @@ import com.kingzcheung.xime.ui.settings.SettingsSearchEntry
 import com.kingzcheung.xime.ui.settings.SettingsSearchIndex
 
 /** 仅切换搜索结果和定位目标，保留上游索引供原生页面间跳转使用。 */
-internal fun jiancaiSearchIndex(enabled: Boolean): List<SettingsSearchEntry> {
+internal fun jiancaiSearchIndex(enabled: Boolean, reboundSupported: Boolean = supportsJiancaiRebound): List<SettingsSearchEntry> {
     val theme = SettingsRoutes.Theme
     val path = "外观 › 主题与外观"
     val skin = SettingsSearchEntry("简彩丨深 Amk 皮肤", path, theme, "简彩 jiancai 百度 皮肤 开关 恢复原生")
@@ -16,6 +16,7 @@ internal fun jiancaiSearchIndex(enabled: Boolean): List<SettingsSearchEntry> {
 
     return buildList {
         add(skin)
+        if (reboundSupported) add(option("减轻键盘弹出回弹", "小米 HyperOS 动画 过冲 弹出过高 回落"))
         add(option("工具栏彩色图标", "彩色工具栏 单色"))
         add(option("点按弹出气泡", "气泡 预览 弹出 按键放大"))
         add(option("键面上下滑角标", "键上显示的角标 提示 符号"))

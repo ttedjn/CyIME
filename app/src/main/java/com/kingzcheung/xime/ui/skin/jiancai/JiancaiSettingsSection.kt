@@ -55,6 +55,19 @@ internal fun JiancaiSettingsSection(
             )
 
             if (enabled) {
+                if (supportsJiancaiRebound) {
+                    SettingsRowDivider()
+                    SettingsToggleItem(
+                        icon = Icons.TwoTone.Tune,
+                        title = "减轻键盘弹出回弹",
+                        subtitle = "实验功能，仅用于小米竖屏固定键盘。若弹出时出现二次移动，请关闭后对比。",
+                        checked = prefsState.reboundEnabled,
+                        onCheckedChange = { checked ->
+                            JiancaiPreferences.setReboundEnabled(context, checked)
+                            onConfigChanged()
+                        },
+                    )
+                }
                 SettingsRowDivider()
                 SettingsToggleItem(
                     icon = Icons.TwoTone.Palette,
