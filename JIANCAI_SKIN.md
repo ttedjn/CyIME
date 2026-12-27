@@ -1,48 +1,84 @@
 # 简彩丨深 Amk 皮肤移植说明（CyIME）
 
-本项目分支 `jiancai-skin` 基于上游 [Cyletix/CyIME](https://github.com/Cyletix/CyIME) 移植百度输入法「简彩丨深 Amk (v220320a)」全套键盘皮肤，采用**独立皮肤模块 + 极简入口 Hook** 架构，保证上游版本更新时可无痛跟进。
+本项目分支 `jiancai-skin` 基于上游 [Cyletix/CyIME](https://github.com/Cyletix/CyIME)（当前基线标签 `1.16.13`）移植百度输入法「简彩丨深 Amk (v220320a)」全套键盘皮肤，采用**独立皮肤模块 + 极简入口 Hook** 架构，便于长期用 `git merge` 跟进上游。
 
-## 架构隔离
+## 关键约定
 
-- **全部新增资源与独立配置域（零上游冲突）**：
-  - `app/src/main/assets/skins/jiancai/font.ttf` 与 `icons/*.png`（30 张矢量切割图标）与字母图集 `en26d_n.png` / `en26dd_n.png`
-  - `app/src/main/java/com/kingzcheung/xime/ui/skin/jiancai/`：
-    - `JiancaiPreferences.kt` 与 `JiancaiSettingsSection.kt`：独立 `jiancai_*` 配置域（皮肤总开关、彩色工具栏、点按气泡、键面滑动角标、长按空格语音、退格跳过联想）与设置页集中托管区（不改动/不破坏 CyIME 原生配置）
-    - `JiancaiTheme.kt`：色值令牌、字体与图标加载、280ms 长按 / 28-30f 滑动手势与局部弹窗动画（80ms）
-    - `JiancaiActionExecutor.kt`：百度 `F1~F84` / `Z+*` 功能码与 CyIME 桥接
-    - `JiancaiSpaceAndDelete.kt`：空格（连续光标拖动 / 上滑 0 / 长按语音）、退格（连删 / 左滑清空 / 上滑全选）
-    - `JiancaiCandidateBar.kt`：悬浮拼音胶囊、纯净横向候选流、展开与关闭入口
-    - `JiancaiExpandedCandidatesPanel.kt`：三点/下拉展开后的多行候选词网格面板
-    - `JiancaiVoiceOverlay.kt`：长按空格“正在语音输入”与“松手取消”声波浮层
-    - `JiancaiQwertyLayout.kt`：中文/英文 26 键（精确权重 104/109/139/138/327/247、Z~M 编辑下滑、声调长按、逗号多向滑动）
-    - `JiancaiT9Layout.kt`：中文/英文 9 键（891:153 分栏、自由拂动、编辑下滑、竖排双行回车）
-    - `JiancaiNumberLayout.kt`：数字 9 键/26 键（左列运算符、1~9 四向大写/序号及长按角标）
-    - `JiancaiStrokeLayout.kt`：五笔画布局（毛笔笔画图标、通配 `*`、分词 `'`、上滑数字）
-    - `JiancaiSymbolLayout.kt`：符号分类网格（同步 CyIME `SymbolData` 与 `RecentUsageStore`、左下角锁定键）
-    - `JiancaiBaiduPanel.kt`：`baidu.ini` 快捷编辑 + 小数字复合面板
-    - `JiancaiKeyboardHost.kt`：设置开关监听与面板调度宿主（日语假名/注音/合并 14 键/全屏手写等专用布局自动回落原生 CyIME）
+- **仅个人自用，不对外发布**：保留原包名 `com.cyletix.cyime`、应用名 `CyIME`、版本号（跟随上游）与原版 `README.md`，确保可直接覆盖升级并避免与上游合并冲突。
+- **仅保留自定义桌面图标**：仅在 `AndroidManifest.xml` 中替换默认图标为 `@mipmap/jiancai_launcher`（配深色背景 `#141519`）。
+- **独立配置域**：简彩开关全部隔离在 `jiancai_*` 偏好键中，不改动 CyIME 原生配置默认值；设置集中在「主题与外观」。
+- **仅打包 `arm64-v8a`**：不编译/不打包 `armeabi-v7a` 与 `universal`（AGP 9 禁止 `ndk.abiFilters` 与 `splits.abi` 重复声明，仅保留 `splits.abi`）。
+- **Git 提交规范**：`app/src/main/assets/rime` 与 `librime*` 子模块因构建期源码补丁常显 modified，提交时一律使用 `git add -- <explicit paths>`；严禁提交 `app/keystore.properties`、`*.jks`、`*.keystore`。
 
-- **上游文件修改点（严格控制在最小必要范围）**：
-  1. `app/src/main/java/com/kingzcheung/xime/settings/SettingsPreferences.kt`：仅新增 `KEY_JIANCAI_SKIN`（不修改 CyIME 原生设置默认值）
-  2. `app/src/main/java/com/kingzcheung/xime/ui/settings/ThemeSettingsScreen.kt`：主题设置页挂载 `JiancaiSettingsSection`（含独立外观、独立键位与手势、以及原生差异对照），并在开启简彩时收起原生外观设置以避免误操作混淆
-  3. `app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsMainScreen.kt`、`LayoutDisplaySettingsScreen.kt` 与 `KeyGestureSettings.kt`：分别以极简 1~5 行状态/提示条标记“主题与外观”当前状态及“键盘布局 / 按键与手势 / 候选词”接管提示
-  4. `app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt`：在主题配色、候选栏、主键盘、二级面板与编辑/符号浮层切入简彩宿主
-  5. `app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidateBar.kt` 与 `FloatingKeyboardContainer.kt`：支持 `colorfulToolbar` 与 `forceFlatTop` 样式标记
-  6. `app/src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt` 与 `FeedbackManager.kt`：全拼联想防闪延迟、读取 `JiancaiPreferences.effectiveDeleteSkipsAssociation` 与按键延迟优化
-  7. `app/build.gradle.kts` 与 `app/src/main/java/com/kingzcheung/xime/security/InstallIntegrity.kt`：仅编译打包 `arm64-v8a` 并在无正式 keystore 时允许自签名 Release 包通过完整性校验
+## 新增目录与资产（零上游冲突）
 
-## 如何跟随 CyIME 上游更新
+- **皮肤资产**：`app/src/main/assets/skins/jiancai/`（`font.ttf`、30 张 `icons/*.png`、字母图集 `en26d_n.png` / `en26dd_n.png`）
+- **图标资产**：`docs/icon_jiancai.png`、`app/src/main/res/drawable-nodpi/jiancai_launcher_full.png`、`mipmap-anydpi-v26/jiancai_launcher.xml`、`mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/jiancai_launcher.png`、`values/colors_jiancai.xml`
+- **皮肤代码**：`app/src/main/java/com/kingzcheung/xime/ui/skin/jiancai/`
+  - `JiancaiPreferences.kt` / `JiancaiSettingsSection.kt`：独立 `jiancai_*` 偏好域（总开关、彩色工具栏、点按气泡、滑动角标、长按空格语音、退格跳过联想、Shift 点按循环、输入态左侧键变形）与设置页 3 卡片布局及 `JiancaiTakeoverBanner`
+  - `JiancaiTheme.kt`：色值令牌、字体/图标缓存（`fontLock` + O(1) `QWERTY_INDEX_MAP`）、`JiancaiKeyCallbackHolder`、原生 `ViewOverlay` 气泡（仅大写 `A–Z` 走位图、缓存原点坐标）、`graphicsLayer()` 单键重绘隔离
+  - `JiancaiActionExecutor.kt`：百度 `F1~F84` / `Z+*` 动作桥接与长按语音会话控制
+  - `JiancaiSpaceAndDelete.kt`：空格（光标拖动、上滑 `0`/切换、长按语音、上滑切应用防误触 `shouldTapSpaceOnRelease`）、退格（连删、左滑清空、上滑全选），均带 `graphicsLayer()` 隔离
+  - `JiancaiCandidateBar.kt`：双态 `JiancaiPreeditPopup`（常规打字为 `28.dp` 紧凑圆角小签 + 铅笔图标，点击编辑展开为百度风格 `40.dp` 全宽深色条 + `CaretPinyinTextView` 竖线光标 + `<`/`>` 光标微调按钮）；横向候选栏去协程抖动与去逐项 `clip`/ripple 分配
+  - `JiancaiExpandedCandidatesPanel.kt`：展开候选词网格面板
+  - `JiancaiVoiceOverlay.kt`：`withFrameNanos` 驱动的 60/90/120Hz 声波浮层（待机呼吸、涟漪扩散、平滑取消过渡，零逐帧重组）
+  - `JiancaiQwertyLayout.kt`：26 键（英文 `ShiftMode.OFF` 时切换小写字母显示，Shift/Caps 或中文恢复原版大写图集）
+  - `JiancaiT9Layout.kt`：9 键（音节列表改用轻量 `Column + verticalScroll`，`@Immutable JiancaiT9DigitKey` 缓存回调，空格下沉 `candidateState` 读取，接入自定义侧栏）
+  - `JiancaiNumberLayout.kt` / `JiancaiStrokeLayout.kt`：接入 `SideSymbolTarget.NUMBER` / `STROKE` 自定义侧栏（未自定义保留简彩默认，长短语单行省略并完整上屏）
+  - `JiancaiSymbolLayout.kt` / `JiancaiBaiduPanel.kt` / `JiancaiKeyboardHost.kt`：符号网格、快捷编辑 + 小数字复合面板与布局调度宿主（假名/注音/合并 14 键/全屏手写回落原生）
+- **新增测试与脚本**：
+  - `app/src/test/java/com/kingzcheung/xime/ui/skin/jiancai/JiancaiPreferencesAndBridgeTest.kt`
+  - `app/src/test/java/com/kingzcheung/xime/service/ImeHostDisplayHeightTest.kt`
+  - `scripts/sync_upstream.ps1`、`.github/workflows/jiancai-sync-build.yml`
 
-### 方式一：本地一键 Merge 同步（Windows PowerShell）
+## 上游文件修改清单（对照 `1.16.13`）
 
-```powershell
-.\scripts\sync_upstream.ps1
-```
+| 文件 | 改动摘要 |
+| --- | --- |
+| `app/build.gradle.kts` | `splits.abi` 仅打包 `arm64-v8a`（移除重复 `ndk.abiFilters`）；无 `keystore.properties` 时回落本机 `debug.keystore` 并注入 `SELF_SIGNER_SHA256`（开启 v1+v2） |
+| `app/src/main/AndroidManifest.xml` | 仅将默认 `<application>` (`icon`/`roundIcon`) 与 `IconOriginal` 改为 `@mipmap/jiancai_launcher` |
+| `app/src/main/java/com/kingzcheung/xime/security/InstallIntegrity.kt` | 信任构建注入的 `SELF_SIGNER_SHA256` 自签名包 |
+| `app/src/main/java/com/kingzcheung/xime/settings/SettingsPreferences.kt` | 新增 `KEY_JIANCAI_SKIN`（不改原生默认值） |
+| `app/src/main/java/com/kingzcheung/xime/ui/settings/ThemeSettingsScreen.kt` | 挂载 `JiancaiSettingsSection`，开启简彩时收起冲突的原生外观设置 |
+| `app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsMainScreen.kt` | 首页状态提示当前简彩皮肤状态 |
+| `app/src/main/java/com/kingzcheung/xime/ui/settings/LayoutDisplaySettingsScreen.kt` | 顶部展示 `JiancaiTakeoverBanner`（键盘布局/候选词接管提示） |
+| `app/src/main/java/com/kingzcheung/xime/ui/settings/KeyGestureSettings.kt` | 顶部展示 `JiancaiTakeoverBanner`（按键与手势接管提示） |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt` | 切入简彩配色/候选栏/主键盘/二级面板/浮层；屏蔽原生 `PreeditEditorBar` 避免双层重叠并透传编辑态 `preeditFrame`；缓存隐藏原生候选栏的 `zeroLayoutModifier` 且跳过 `onEditPreedit` 闭包 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidateBar.kt` | 支持 `colorfulToolbar` 样式 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/FloatingKeyboardContainer.kt` | 支持 `forceFlatTop` 平顶样式 |
+| `app/src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt` | 全拼联想防闪延迟、读取 `JiancaiPreferences.effectiveDeleteSkipsAssociation` |
+| `app/src/main/java/com/kingzcheung/xime/service/FeedbackManager.kt` | 按键反馈延迟优化 |
+| `app/src/main/java/com/kingzcheung/xime/service/EditorPaste.kt` | `CHECK_MS` 降至 `180L`，新增会话级 `directCommitPackages`（上限 64）缓存兜底包名以实现后续 `0ms` 直粘；图片/空剪贴板仍交还宿主 |
+| `app/src/main/java/com/kingzcheung/xime/service/ImeSchemaController.kt` | 简彩开启且非内部/终端输入框时，纯文本剪贴板直接 `commitPastedText`（解决未授剪贴板权限延迟与微信失效） |
+| `app/src/main/java/com/kingzcheung/xime/service/ImeWindowInsets.kt` | 新增 `resolveHostDisplayHeightPx()`，横屏过滤残留竖屏长边同时保留 DeX 外接屏兼容 |
+| `app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt` | 新增 `plainClipboardTextForPaste()`；在 `loadDarkModePreference()`、Compose 根节点与窗口刷新 3 处统一调用 `resolveHostDisplayHeightPx()` 修复横屏首开悬浮键盘偏大 |
+| `app/src/test/java/com/kingzcheung/xime/service/EditorPasteTest.kt` | 新增 2 项测试覆盖包名缓存直粘与图片/空剪贴板回落 |
 
-如果上游修改了上述 9 个上游文件里的对应调用点，只需要解决极简 Hook 几行的冲突，随后执行 `git commit`。`ui/skin/jiancai/` 与 `assets/skins/jiancai/` 目录永远不会与上游产生合并冲突。
+## 本地构建与校验规则（Windows PowerShell 5.1）
 
-### 方式二：GitHub Fork 自动同步与云端编译 APK
+1. **环境变量与 ASCII 路径**（规避中文路径 `输入法` 对 CMake/NDK 的影响）：
+   ```powershell
+   $env:JAVA_HOME = "C:\Program Files\Android\openjdk\jdk-21.0.8"
+   $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+   if (Test-Path Y:) { subst Y: /D }
+   subst Y: "d:\File\Code\输入法"
+   Push-Location Y:\CyIME
+   ```
+   构建结束务必执行 `Pop-Location; subst Y: /D`。
+2. **跳过离线翻译大模型下载**：所有 Gradle 命令均附带 `-x prepareOfflineTranslateLibraries`。
+3. **测试与打包分开执行**（勿将 `--tests` 与 `:app:assembleRelease` 混在同一条命令）：
+   ```powershell
+   .\gradlew.bat :app:testDebugUnitTest --tests "com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreferencesAndBridgeTest" -x prepareOfflineTranslateLibraries --no-daemon
+   .\gradlew.bat :app:assembleRelease -x prepareOfflineTranslateLibraries --no-daemon
+   ```
+4. **产物与签名校验**：
+   - 产物：`app/build/outputs/apk/release/CyIME-<version>-arm64-v8a.apk`
+   - 本地无 `app/keystore.properties` 时回落 `%USERPROFILE%\.android\debug.keystore`（与 CI 临时密钥不同，不可跨环境覆盖安装）。
+   - 因 `minSdk = 28`，校验 v1+v2 须带 `--min-sdk-version 21`：
+     `apksigner verify --verbose --print-certs --min-sdk-version 21 <apk>`
+5. **网络代理**：`git fetch upstream` / `git push origin jiancai-skin` 前设置 `HTTP_PROXY` / `HTTPS_PROXY` 为 `http://127.0.0.1:7897`。
 
-本分支附带工作流 `.github/workflows/jiancai-sync-build.yml`：
-1. 将本分支推送到你自己的 GitHub Fork 仓库（建议开启 Actions 读写权限）。
-2. 每周自动或手动点击 Actions 中的 **Jiancai Skin Sync & Build** -> **Run workflow**（可按需勾选 `sync_upstream`），会自动执行 `git merge --no-edit upstream/main`、运行核心与简彩单元测试并构建输出 APK。
+## 跟随上游更新
+
+- **本地同步**：执行 `.\scripts\sync_upstream.ps1`（使用 `git merge --no-edit` 策略，冲突仅限上表极少数 Hook 行）。若上游升级 `librime` 补丁，先在 `app/src/main/jni/librime` 内确认旧补丁并 `git checkout -- .` 后再构建。
+- **GitHub Actions**：`.github/workflows/jiancai-sync-build.yml` 支持定时/手动触发（`sync_upstream` 默认 `false`），自动执行单测与 `arm64-v8a` APK 构建。
