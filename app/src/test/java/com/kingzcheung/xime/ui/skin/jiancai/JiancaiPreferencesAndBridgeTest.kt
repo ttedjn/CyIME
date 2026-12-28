@@ -29,7 +29,7 @@ class JiancaiPreferencesAndBridgeTest {
         assertTrue(native.any { it.title == toggle })
         val matches = com.kingzcheung.xime.ui.settings.searchSettings("简彩", active)
         assertEquals(toggle, matches.first().title)
-        assertEquals(8, matches.size)
+        assertEquals(10, matches.size)
         assertTrue(matches.all { it.anchor == it.title })
         assertEquals(toggle, active.single { it.title == "玻璃效果" }.anchor)
         assertEquals("玻璃效果", native.single { it.title == "玻璃效果" }.anchor)
@@ -40,6 +40,23 @@ class JiancaiPreferencesAndBridgeTest {
         assertEquals(com.kingzcheung.xime.ui.settings.SettingsRoutes.Theme, delete.target)
         assertEquals("退格直接删编码/字（跳过联想）", delete.anchor)
         assertTrue(native.single { it.title == "退格直接删字" }.target.endsWith("page=gestures"))
+    }
+
+    @Test
+    fun clipboardAppearanceIsScopedToSkin() {
+        fun style() = JiancaiPreferences.read(context).clipboardStyle()
+        assertEquals(ClipboardTheme.MIST, style().theme)
+        assertEquals(ClipboardTheme.MIST, ClipboardTheme.from("unknown"))
+        assertTrue(style().hatch)
+        JiancaiPreferences.setClipboardHatch(context, false)
+        for (theme in ClipboardTheme.entries) {
+            JiancaiPreferences.setClipboardTheme(context, theme)
+            assertEquals(ClipboardStyle(theme, false), style())
+        }
+        JiancaiPreferences.setSkinEnabled(context, false)
+        assertEquals(ClipboardStyle(), style())
+        JiancaiPreferences.setSkinEnabled(context, true)
+        assertEquals(ClipboardStyle(ClipboardTheme.WARM, false), style())
     }
 
     @Test

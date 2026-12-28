@@ -16,6 +16,7 @@
 - **图标资产**：`docs/icon_jiancai.png`、`app/src/main/res/drawable-nodpi/jiancai_launcher_full.png`、`mipmap-anydpi-v26/jiancai_launcher.xml`、`mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/jiancai_launcher.png`、`values/colors_jiancai.xml`
 - **皮肤代码**：`app/src/main/java/com/kingzcheung/xime/ui/skin/jiancai/`
   - `JiancaiPreferences.kt` / `JiancaiSettingsSection.kt`：独立 `jiancai_*` 偏好域（总开关、彩色工具栏、点按气泡、滑动角标、长按空格语音、退格跳过联想、Shift 点按循环、输入态左侧键变形）与设置页 3 卡片布局及 `JiancaiTakeoverBanner`
+  - `JiancaiClipboard.kt`：简彩剪贴板局部配色，雾蓝灰（默认）、暖灰、跟随原版。设置与搜索接入 `jiancai_clipboard_theme` 和独立图片斜纹开关 `jiancai_clipboard_hatch`（默认开启）。关闭简彩后恢复原版显示。
   - `JiancaiShowMotion.kt`：小米 Android 11+ 竖屏固定键盘弹出回弹补偿，识别到 HyperOS 4 时默认开启。独立开关 `jiancai_show_rebound`，按实际绘制时间补偿弹出末段。尝试将不透明窗口底边下移，按实测越界量抵消卡片位移。日志 JiancaiShow 记录绘制幅度和实际/请求越界量。
   - `JiancaiSettingsSearch.kt`：按皮肤状态生成设置搜索索引，隐藏的原生外观项定位到简彩总开关，桌面图标独立可用。
   - `JiancaiTheme.kt`：色值令牌、字体/图标缓存（`fontLock` + O(1) `QWERTY_INDEX_MAP`）、`JiancaiKeyCallbackHolder`、原生 `ViewOverlay` 气泡（仅大写 `A–Z` 走位图、缓存原点坐标）、`graphicsLayer()` 单键重绘隔离
@@ -58,7 +59,8 @@
 | `app/src/main/java/com/kingzcheung/xime/platform/AndroidPlatform.kt` | 登记 Android 10 候选栏弹窗屏幕定位能力 |
 | `app/src/main/java/com/kingzcheung/xime/service/VoiceKeyboardContainer.kt` | 弹出时短暂调整绘制位置，保持布局坐标 |
 | `app/src/main/java/com/kingzcheung/xime/ui/keyboard/ClipboardPanelExpansion.kt`、`ClipboardPanelGeometry.kt` | 全屏浏览临时状态、返回处理和可用高度，保留普通上拉比例 |
-| `app/src/main/java/com/kingzcheung/xime/ui/menubar/ClipboardBoardView.kt` | 剪贴板全屏/还原按钮 |
+| `app/src/main/java/com/kingzcheung/xime/ui/menubar/ClipboardBoardView.kt` | 剪贴板全屏/还原按钮、简彩配色与图片预览斜纹开关 |
+| `app/src/main/java/com/kingzcheung/xime/clipboard/ClipboardBoard.kt` | 自动预览行数使用实际行高，原版 23 sp，简彩雾蓝灰与暖灰 24 sp |
 | `app/src/test/java/com/kingzcheung/xime/ui/keyboard/ClipboardPanelExpansionTest.kt`、`ui/menubar/ClipboardFeedbackTest.kt` | 剪贴板全屏尺寸、返回、收起与反馈测试 |
 | `app/src/main/java/com/kingzcheung/xime/service/ImeWindowInsets.kt` | 新增 `resolveHostDisplayHeightPx()`，横屏过滤残留竖屏长边同时保留 DeX 外接屏兼容 |
 | `app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt` | 全屏剪贴板显示与触摸范围；窗口显示、隐藏、重建与销毁时管理简彩回弹补偿；新增 `plainClipboardTextForPaste()`；在 `loadDarkModePreference()`、Compose 根节点与窗口刷新 3 处统一调用 `resolveHostDisplayHeightPx()` 修复横屏首开悬浮键盘偏大 |

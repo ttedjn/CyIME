@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.ui.settings.SettingsChoiceRow
+import com.kingzcheung.xime.ui.settings.SettingsSegmented
 import com.kingzcheung.xime.ui.settings.SettingsNote
 import com.kingzcheung.xime.ui.settings.SettingsRowDivider
 import com.kingzcheung.xime.ui.settings.SettingsSection
@@ -68,6 +70,25 @@ internal fun JiancaiSettingsSection(
                         },
                     )
                 }
+                SettingsRowDivider()
+                SettingsChoiceRow("剪贴板配色", "普通面板和全屏浏览使用相同配色") {
+                    SettingsSegmented(ClipboardTheme.entries, prefsState.clipboardTheme,
+                        label = { it.label }, tag = "jiancai-clipboard-theme") {
+                        JiancaiPreferences.setClipboardTheme(context, it)
+                        onConfigChanged()
+                    }
+                }
+                SettingsRowDivider()
+                SettingsToggleItem(
+                    icon = Icons.TwoTone.Tune,
+                    title = "剪贴板图片斜纹",
+                    subtitle = "在图片预览上显示斜线，不影响粘贴的原图",
+                    checked = prefsState.clipboardHatch,
+                    onCheckedChange = {
+                        JiancaiPreferences.setClipboardHatch(context, it)
+                        onConfigChanged()
+                    },
+                )
                 SettingsRowDivider()
                 SettingsToggleItem(
                     icon = Icons.TwoTone.Palette,

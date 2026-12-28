@@ -13,6 +13,8 @@ internal data class JiancaiPrefsState(
     val showSwipeHints: Boolean = true,
     val spaceLongPressVoice: Boolean = true,
     val reboundEnabled: Boolean = defaultJiancaiRebound,
+    val clipboardTheme: ClipboardTheme = ClipboardTheme.MIST,
+    val clipboardHatch: Boolean = true,
     val colorfulToolbar: Boolean = true,
     val shiftCycleOnTap: Boolean = true,
     val composingMorphLeftKeys: Boolean = true,
@@ -30,6 +32,8 @@ internal object JiancaiPreferences {
     const val KEY_SHOW_SWIPE_HINTS = "jiancai_show_swipe_hints"
     const val KEY_SPACE_LONG_PRESS_VOICE = "jiancai_space_long_press_voice"
     private const val KEY_REBOUND = "jiancai_show_rebound"
+    private const val KEY_CLIPBOARD_THEME = "jiancai_clipboard_theme"
+    private const val KEY_CLIPBOARD_HATCH = "jiancai_clipboard_hatch"
     const val KEY_COLORFUL_TOOLBAR = "jiancai_colorful_toolbar"
     const val KEY_SHIFT_CYCLE_ON_TAP = "jiancai_shift_cycle_on_tap"
     const val KEY_COMPOSING_MORPH_LEFT_KEYS = "jiancai_composing_morph_left_keys"
@@ -79,6 +83,14 @@ internal object JiancaiPreferences {
         prefs(context).edit().putBoolean(KEY_REBOUND, enabled).apply()
     }
 
+    fun setClipboardTheme(context: Context, theme: ClipboardTheme) {
+        prefs(context).edit().putString(KEY_CLIPBOARD_THEME, theme.name).apply()
+    }
+
+    fun setClipboardHatch(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_CLIPBOARD_HATCH, enabled).apply()
+    }
+
     fun isColorfulToolbar(context: Context): Boolean =
         prefs(context).getBoolean(KEY_COLORFUL_TOOLBAR, true)
 
@@ -107,6 +119,8 @@ internal object JiancaiPreferences {
         showSwipeHints = isShowSwipeHints(context),
         spaceLongPressVoice = isSpaceLongPressVoice(context),
         reboundEnabled = isReboundEnabled(context),
+        clipboardTheme = ClipboardTheme.from(prefs(context).getString(KEY_CLIPBOARD_THEME, null)),
+        clipboardHatch = prefs(context).getBoolean(KEY_CLIPBOARD_HATCH, true),
         colorfulToolbar = isColorfulToolbar(context),
         shiftCycleOnTap = isShiftCycleOnTap(context),
         composingMorphLeftKeys = isComposingMorphLeftKeys(context),

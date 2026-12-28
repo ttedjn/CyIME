@@ -299,8 +299,9 @@ internal fun clipboardAutoCardLines(
     fontScale: Float,
     list: Boolean,
     listPreviewLines: Int = 1,
+    lineHeightSp: Float = ClipboardCardLineHeightSp,
 ): Int {
-    val line = ClipboardCardLineHeightSp * fontScale.coerceAtLeast(.5f) * textPercent / 100f
+    val line = lineHeightSp * fontScale.coerceAtLeast(.5f) * textPercent / 100f
     val available = (((recordsHeightDp.coerceAtLeast(0f) * .5f) - 16f) / line).toInt()
     return if (list) available.coerceIn(1, clipboardListPreviewLines(listPreviewLines))
     else available.coerceIn(2, 8)

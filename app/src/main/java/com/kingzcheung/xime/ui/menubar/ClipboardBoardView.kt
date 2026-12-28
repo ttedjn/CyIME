@@ -6,6 +6,8 @@ import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.staggeredgrid.*
+import com.kingzcheung.xime.ui.skin.jiancai.JiancaiClipboard
+import com.kingzcheung.xime.ui.skin.jiancai.LocalClipboardStyle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -193,112 +195,114 @@ internal fun ConnectedClipboardBoard(
         val completed = pendingTextPins.filterKeys { it !in pendingPinJobs }
         pendingTextPins = inFlight + pendingClipboardTextPins(textItems, completed)
     }
-    ClipboardBoardView(shownText, if (searchResults != null) emptyList() else images, initialImages, expanded, pins, photoAccess, failure,
-        onBack, onQuickSend, onSelectText, onImageSelect, onSplit, onAddQuick,
-        onPinsChange = { updated ->
-            val changedTextPins = ((pins - updated) + (updated - pins)).mapNotNull { key ->
-                key.takeIf { it.startsWith("text:") }?.removePrefix("text:")?.toLongOrNull()
-                    ?.let { id -> id to (key in updated) }
-            }.toMap()
-            pendingTextPins = pendingTextPins + changedTextPins
-            storedPins = updated.filterTo(mutableSetOf()) { it.startsWith("image:") }
-            synchronized(prefs) {
-                val unmigratedTextPins = prefs.getStringSet("pins", emptySet()).orEmpty()
-                    .filterTo(mutableSetOf()) { it.startsWith("text:") }
-                prefs.edit().putStringSet("pins", storedPins + unmigratedTextPins).apply()
-            }
-            val manager = ClipboardManager.getInstance(context)
-            changedTextPins.forEach { (id, pinned) ->
-                val job = manager.setClipboardPinned(id, pinned)
-                pendingPinJobs = pendingPinJobs + (id to job)
-                scope.launch {
-                    job.join()
-                    if (pendingPinJobs[id] === job) {
-                        if (job.isCancelled) {
-                            pendingTextPins = pendingTextPins - id
-                            Toast.makeText(context, "无法保存固定状态，请重试", Toast.LENGTH_SHORT).show()
+    JiancaiClipboard {
+        ClipboardBoardView(shownText, if (searchResults != null) emptyList() else images, initialImages, expanded, pins, photoAccess, failure,
+            onBack, onQuickSend, onSelectText, onImageSelect, onSplit, onAddQuick,
+            onPinsChange = { updated ->
+                val changedTextPins = ((pins - updated) + (updated - pins)).mapNotNull { key ->
+                    key.takeIf { it.startsWith("text:") }?.removePrefix("text:")?.toLongOrNull()
+                        ?.let { id -> id to (key in updated) }
+                }.toMap()
+                pendingTextPins = pendingTextPins + changedTextPins
+                storedPins = updated.filterTo(mutableSetOf()) { it.startsWith("image:") }
+                synchronized(prefs) {
+                    val unmigratedTextPins = prefs.getStringSet("pins", emptySet()).orEmpty()
+                        .filterTo(mutableSetOf()) { it.startsWith("text:") }
+                    prefs.edit().putStringSet("pins", storedPins + unmigratedTextPins).apply()
+                }
+                val manager = ClipboardManager.getInstance(context)
+                changedTextPins.forEach { (id, pinned) ->
+                    val job = manager.setClipboardPinned(id, pinned)
+                    pendingPinJobs = pendingPinJobs + (id to job)
+                    scope.launch {
+                        job.join()
+                        if (pendingPinJobs[id] === job) {
+                            if (job.isCancelled) {
+                                pendingTextPins = pendingTextPins - id
+                                Toast.makeText(context, "无法保存固定状态，请重试", Toast.LENGTH_SHORT).show()
+                            }
+                            pendingPinJobs = pendingPinJobs - id
                         }
-                        pendingPinJobs = pendingPinJobs - id
                     }
                 }
-            }
-        },
-        onRemove = { cards ->
-            onRemoveText(cards.filterIsInstance<ClipboardCard.Text>().map { it.item.id })
-            store.removeImages(cards.filterIsInstance<ClipboardCard.Image>().map { it.item.uri }.toSet())
-        },
-        onPhotoAccess = {
-            if (store.recentScreenshotsEnabled()) store.enableRecentScreenshots(false)
-            else context.startActivity(Intent(context, ImageAccessActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        },
-        onPick = { context.startActivity(Intent(context, ImageAccessActivity::class.java)
-            .putExtra("pick_image", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-        onSystemPaste = onSystemPaste, onShare = onImageShare, onPullRemote = onPullRemote, modifier = modifier,
-        onAddPinned = onAddPinned, onEditText = onEditText, onDismissFailure = store::clearPasteFailure,
-        onRecognizeDocument = onRecognizeDocument, onTranslateText = onTranslateText,
-        unpinnedTextTotal = unpinnedTotal, onLoadMore = { if (searchResults == null) manager.loadMoreHistory() },
-        onClearUnpinned = { images ->
-            // Clearing means all unfixed history in the database, not only the pages read so far.
-            manager.clearAll()
-            store.removeImages(images.filterIsInstance<ClipboardCard.Image>().map { it.item.uri }.toSet())
-        },
-        onClearCategory = { filter, records ->
-            // 这一类的文字整个历史都删（没读进面板的页也算），图片只删这一类里没固定的。
-            manager.clearCategory(filter)
-            store.removeImages(records.filterIsInstance<ClipboardCard.Image>().map { it.item.uri }.toSet())
-        },
-        countCategory = { filter -> manager.countCategory(filter) }, cardMaxLines = CLIPBOARD_AUTO, cardTextPercent = cardTextPercent, imageHeight = ClipboardImageHeight.FULL,
-        recentImageCount = CLIPBOARD_AUTO,
-        onSelectPart = onSelectPart?.takeIf { showSnippets },
-        listLayout = listLayout,
-        listPreviewLines = listPreviewLines,
-        onListLayoutChange = { value ->
-            listLayout = value
-            prefs.edit().putBoolean(CLIPBOARD_LIST_LAYOUT_KEY, value).apply()
-        },
-        searchQuery = (liveQuery?.display ?: boardQuery).takeIf { it.isNotBlank() },
-        onClearSearch = { manager.boardQuery.value = "" }, searchChip = liveQuery == null,
-        onOpenSearch = onOpenSearch, full = room.full, showControls = showControls,
-        incognito = incognito && showControls,
-        onIncognitoOff = { com.kingzcheung.xime.settings.SettingsPreferences.setIncognito(context, false) },
-        screenshotAccess = screenshotsNeedAccess && showControls,
-        onAllowScreenshots = { context.startActivity(Intent(context, ImageAccessActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-        onHideScreenshots = { store.enableRecentScreenshots(false) },
-        closeAfterPaste = closeAfterPaste, onCloseAfterPasteChange = { value ->
-            closeAfterPaste = value
-            prefs.edit().putBoolean(CLIPBOARD_CLOSE_AFTER_PASTE_KEY, value).apply()
-        },
-        groups = groups, initialTabKey = targetTab,
-        phrasesMissingGroup = phrases && showControls && groups.groups.isEmpty(),
-        initialPosition = resume,
-        newCopyAt = pendingCopy.takeIf { normalBoard && targetTab == null },
-        onCopyLocated = manager::acknowledgeBoardCopy,
-        onRememberPosition = if (normalBoard) manager::rememberBoardPosition else null,
-        // Source changes must not reuse grid animation state from the text-only board.
-        galleryPhotosEnabled = galleryPhotosEnabled,
-        onAssignGroup = groupStore::assign,
-        onManageGroups = { record ->
-            groupStore.setKeyboardEntry(record)
-            context.startActivity(com.kingzcheung.xime.service.settingsActivityIntent(context,
-                com.kingzcheung.xime.ui.settings.SettingsRoutes.ClipboardGroups))
-            // The keyboard left open covered 新建分组 on the settings page (tablet 11-05); Back there returns here.
-            hideKeyboardFrom(context)
-        },
-        onOpenSettings = {
-            context.startActivity(com.kingzcheung.xime.service.settingsActivityIntent(context,
-                com.kingzcheung.xime.ui.settings.SettingsRoutes.ClipboardPanel))
-        },
-        onFormOpen = { tab, adding ->
-            groupStore.setReturnTab(tab.key)
-            if (adding) groupStore.setAddTarget((tab as? ClipboardTab.Group)?.group?.id)
-        },
-        onReorderGroup = groupStore::setRecordOrder,
-        pinOrder = pinOrder,
-        onReorderPins = { keys ->
-            pinOrder = keys
-            prefs.edit().putString(CLIPBOARD_PIN_ORDER_KEY, encodePinOrder(keys)).apply()
-        },
-        onFeedback = onFeedback)
+            },
+            onRemove = { cards ->
+                onRemoveText(cards.filterIsInstance<ClipboardCard.Text>().map { it.item.id })
+                store.removeImages(cards.filterIsInstance<ClipboardCard.Image>().map { it.item.uri }.toSet())
+            },
+            onPhotoAccess = {
+                if (store.recentScreenshotsEnabled()) store.enableRecentScreenshots(false)
+                else context.startActivity(Intent(context, ImageAccessActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            },
+            onPick = { context.startActivity(Intent(context, ImageAccessActivity::class.java)
+                .putExtra("pick_image", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            onSystemPaste = onSystemPaste, onShare = onImageShare, onPullRemote = onPullRemote, modifier = modifier,
+            onAddPinned = onAddPinned, onEditText = onEditText, onDismissFailure = store::clearPasteFailure,
+            onRecognizeDocument = onRecognizeDocument, onTranslateText = onTranslateText,
+            unpinnedTextTotal = unpinnedTotal, onLoadMore = { if (searchResults == null) manager.loadMoreHistory() },
+            onClearUnpinned = { images ->
+                // Clearing means all unfixed history in the database, not only the pages read so far.
+                manager.clearAll()
+                store.removeImages(images.filterIsInstance<ClipboardCard.Image>().map { it.item.uri }.toSet())
+            },
+            onClearCategory = { filter, records ->
+                // 这一类的文字整个历史都删（没读进面板的页也算），图片只删这一类里没固定的。
+                manager.clearCategory(filter)
+                store.removeImages(records.filterIsInstance<ClipboardCard.Image>().map { it.item.uri }.toSet())
+            },
+            countCategory = { filter -> manager.countCategory(filter) }, cardMaxLines = CLIPBOARD_AUTO, cardTextPercent = cardTextPercent, imageHeight = ClipboardImageHeight.FULL,
+            recentImageCount = CLIPBOARD_AUTO,
+            onSelectPart = onSelectPart?.takeIf { showSnippets },
+            listLayout = listLayout,
+            listPreviewLines = listPreviewLines,
+            onListLayoutChange = { value ->
+                listLayout = value
+                prefs.edit().putBoolean(CLIPBOARD_LIST_LAYOUT_KEY, value).apply()
+            },
+            searchQuery = (liveQuery?.display ?: boardQuery).takeIf { it.isNotBlank() },
+            onClearSearch = { manager.boardQuery.value = "" }, searchChip = liveQuery == null,
+            onOpenSearch = onOpenSearch, full = room.full, showControls = showControls,
+            incognito = incognito && showControls,
+            onIncognitoOff = { com.kingzcheung.xime.settings.SettingsPreferences.setIncognito(context, false) },
+            screenshotAccess = screenshotsNeedAccess && showControls,
+            onAllowScreenshots = { context.startActivity(Intent(context, ImageAccessActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            onHideScreenshots = { store.enableRecentScreenshots(false) },
+            closeAfterPaste = closeAfterPaste, onCloseAfterPasteChange = { value ->
+                closeAfterPaste = value
+                prefs.edit().putBoolean(CLIPBOARD_CLOSE_AFTER_PASTE_KEY, value).apply()
+            },
+            groups = groups, initialTabKey = targetTab,
+            phrasesMissingGroup = phrases && showControls && groups.groups.isEmpty(),
+            initialPosition = resume,
+            newCopyAt = pendingCopy.takeIf { normalBoard && targetTab == null },
+            onCopyLocated = manager::acknowledgeBoardCopy,
+            onRememberPosition = if (normalBoard) manager::rememberBoardPosition else null,
+            // Source changes must not reuse grid animation state from the text-only board.
+            galleryPhotosEnabled = galleryPhotosEnabled,
+            onAssignGroup = groupStore::assign,
+            onManageGroups = { record ->
+                groupStore.setKeyboardEntry(record)
+                context.startActivity(com.kingzcheung.xime.service.settingsActivityIntent(context,
+                    com.kingzcheung.xime.ui.settings.SettingsRoutes.ClipboardGroups))
+                // The keyboard left open covered 新建分组 on the settings page (tablet 11-05); Back there returns here.
+                hideKeyboardFrom(context)
+            },
+            onOpenSettings = {
+                context.startActivity(com.kingzcheung.xime.service.settingsActivityIntent(context,
+                    com.kingzcheung.xime.ui.settings.SettingsRoutes.ClipboardPanel))
+            },
+            onFormOpen = { tab, adding ->
+                groupStore.setReturnTab(tab.key)
+                if (adding) groupStore.setAddTarget((tab as? ClipboardTab.Group)?.group?.id)
+            },
+            onReorderGroup = groupStore::setRecordOrder,
+            pinOrder = pinOrder,
+            onReorderPins = { keys ->
+                pinOrder = keys
+                prefs.edit().putString(CLIPBOARD_PIN_ORDER_KEY, encodePinOrder(keys)).apply()
+            },
+            onFeedback = onFeedback)
+    }
 }
 
 /** Closes the keyboard this board is in (it runs inside the input method service). */
@@ -622,7 +626,11 @@ internal fun ClipboardBoardView(
     val editText = onEditText?.let { edit -> { id: Long, text: String, code: String -> onFormOpen(tab, false); edit(id, text, code) } }
     DisposableEffect(keyboard) { onDispose { keyboard?.attach(null) } }
     CompositionLocalProvider(LocalClipboardFeedback provides onFeedback) {
-    BoxWithConstraints(modifier.fillMaxSize().keyboardPanelBackground(colors.surface).testTag("clipboard-board")
+    val clipboardStyle = LocalClipboardStyle.current
+    val board = modifier.fillMaxSize()
+    val background = if (clipboardStyle.custom) board.background(colors.surface)
+        else board.keyboardPanelBackground(colors.surface)
+    BoxWithConstraints(background.testTag("clipboard-board")
         .onGloballyPositioned { boardCoordinates[0] = it }) {
         val menuDensity = LocalDensity.current
         LaunchedEffect(constraints.maxWidth, constraints.maxHeight, menuDensity.density, menuDensity.fontScale) {
@@ -890,7 +898,8 @@ internal fun ClipboardBoardView(
                 // The list layout's picture row: every picture the same small square, the row scrolls sideways.
                 val stripHeight = pinnedHeight.coerceAtLeast(ClipboardImageMinHeight.dp)
                 val lines = if (cardMaxLines == CLIPBOARD_AUTO)
-                    clipboardAutoCardLines(stableRecordsHeight, cardTextPercent, density.fontScale, list, listPreviewLines) else cardMaxLines
+                    clipboardAutoCardLines(stableRecordsHeight, cardTextPercent, density.fontScale, list, listPreviewLines,
+                        clipboardStyle.lineHeight) else cardMaxLines
                 @Composable
                 fun RecordCard(card: ClipboardCard, fixedRecords: Boolean, previewHeight: Dp?, modifier: Modifier) {
                     val chosen = card.key in selected
@@ -1313,7 +1322,7 @@ private fun ClipboardRecordCard(
                                 top = if (oneLine) 0.dp else 8.dp,
                                 bottom = if (oneLine) 0.dp else if (snippets.isNotEmpty()) 4.dp else 8.dp),
                         color = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
-                        fontSize = 16.sp, lineHeight = 23.sp,
+                        fontSize = 16.sp, lineHeight = LocalClipboardStyle.current.lineHeight.sp,
                         maxLines = if (oneLine) 1 else if (previewHeight != null) 3 else maxLines,
                         overflow = TextOverflow.Ellipsis)
                     if (snippets.isNotEmpty() && onSnippet != null) ClipboardSnippetRow(snippets, card.key, onSnippet,
@@ -1347,7 +1356,7 @@ private fun ClipboardRecordCard(
                     alignment = if (keepTop) Alignment.TopCenter else Alignment.Center,
                     modifier = if (previewHeight == null) Modifier.fillMaxWidth().height(cardHeight)
                     else Modifier.fillMaxSize())
-                Canvas(Modifier.matchParentSize().testTag("clipboard-image-hatch:${card.key}")) {
+                if (LocalClipboardStyle.current.hatch) Canvas(Modifier.matchParentSize().testTag("clipboard-image-hatch:${card.key}")) {
                     val spacing = 36.dp.toPx()
                     var x = -size.height
                     while (x < size.width) {
@@ -1497,7 +1506,8 @@ private fun ClipboardCardBadge(icon: ImageVector, description: String, modifier:
     Box(modifier.testTag(tag).clip(RoundedCornerShape(4.dp))
         .background(frostedKeyColor(clipboardCardColor(), colors.onSurface,
             LocalKeyboardInputPreferences.current.frostedGlass)).padding(2.dp)) {
-        Icon(icon, description, Modifier.size(16.dp), tint = colors.onSurface)
+        Icon(icon, description, Modifier.size(16.dp),
+            tint = if (LocalClipboardStyle.current.custom) colors.primary else colors.onSurface)
     }
 }
 
@@ -1547,6 +1557,7 @@ internal val ClipboardPinnedRowHeight = 40.dp
 @Composable
 private fun clipboardCardColor(): Color {
     val colors = MaterialTheme.colorScheme
+    if (LocalClipboardStyle.current.custom) return colors.surfaceContainer
     val dark = colors.surface.luminance() < .5f
     return androidx.compose.ui.graphics.lerp(colors.surface, colors.onSurface, if (dark) .10f else .06f)
         .copy(alpha = 1f)
