@@ -33,6 +33,13 @@ import org.robolectric.annotation.Config
 class ClipboardFeedbackTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun readerKeepsLongTextIntact() {
+        val text = "测".repeat(2047) + "😀" + "长文本\n".repeat(3000)
+        val chunks = readerChunks(text)
+        assertEquals(text, chunks.joinToString(""))
+        org.junit.Assert.assertTrue(chunks.none { it.last().isHighSurrogate() })
+    }
+
     @Test fun fullscreenRestoresWithButtonOrBackAndKeepsActionFeedback() {
         KeyboardThemes.initFromConfig(rule.activity)
         var feedbacks = 0
@@ -94,7 +101,15 @@ class ClipboardFeedbackTest {
         rule.onNodeWithTag("clipboard-card:text:1").performClick()
         assertEquals(2, feedbacks)
         assertEquals("测试剪贴板反馈", selectedText)
+        rule.onNodeWithTag("clipboard-read:text:1").performClick()
+        rule.onNodeWithTag("clipboard-reader").assertExists()
+        rule.runOnIdle { org.junit.Assert.assertTrue(KeyboardPopupBack.dismissTop()) }
+        rule.onNodeWithTag("clipboard-reader").assertDoesNotExist()
+        selectedText = null
+        rule.onNodeWithTag("clipboard-read:text:1").performClick()
+        rule.onNodeWithTag("clipboard-reader-paste").performClick()
+        assertEquals("测试剪贴板反馈", selectedText)
         rule.onNodeWithTag("clipboard-more").performClick()
-        assertEquals(3, feedbacks)
+        assertEquals(5, feedbacks)
     }
 }

@@ -526,6 +526,7 @@ internal fun ClipboardBoardView(
     // Kept passwords the user chose to see (#95); hidden again when the board closes.
     var revealed by remember { mutableStateOf(emptySet<String>()) }
     var pinsExpanded by remember(initialImages) { mutableStateOf(initialPosition?.pinsExpanded == true) }
+    var readingKey by remember(tab.key) { mutableStateOf<String?>(null) }
     var itemMenu by remember { mutableStateOf<ClipboardItemMenuAnchor?>(null) }
     // The 分组 choice opened from a record's menu, in the same place.
     var groupMenu by remember { mutableStateOf<ClipboardItemMenuAnchor?>(null) }
@@ -543,6 +544,10 @@ internal fun ClipboardBoardView(
     val all = remember(textItems, images, pins, removing, pinOrder) {
         clipboardCards(textItems, images, ClipboardFilter.ALL, pins, pinOrder).filterNot { it.key in removing }
     }
+    val readingItem = readingKey?.let { key ->
+        (all.firstOrNull { it.key == key } as? ClipboardCard.Text)?.item?.takeUnless { it.sensitive }
+    }
+    LaunchedEffect(readingItem, readingKey) { if (readingItem == null) readingKey = null }
     LaunchedEffect(textItems, images) {
         if (removing.isNotEmpty()) removing = removing.intersect(
             clipboardCards(textItems, images, ClipboardFilter.ALL, pins).mapTo(mutableSetOf()) { it.key })
@@ -732,6 +737,10 @@ internal fun ClipboardBoardView(
         }
         SideEffect {
             keyboard?.attach { action ->
+                if (readingItem != null) {
+                    if (action == ClipboardNavigation.CANCEL) readingKey = null
+                    return@attach true
+                }
                 val focusedCard = visibleCards.firstOrNull { it.key == (focusedKey?.takeIf { key -> key in gridKeys } ?: focused) }
                 // Physical keys: Space opens the record menu, arrows move inside it, Enter runs the
                 // highlighted action, Delete asks to delete the record, Esc closes the menu first.
@@ -907,6 +916,8 @@ internal fun ClipboardBoardView(
                         else androidx.compose.ui.unit.Density(density.density, density.fontScale * cardTextPercent / 100f)
                     androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides cardDensity) {
                     ClipboardRecordCard(card = card, pinned = card.key in pins, chosen = chosen, maxLines = lines,
+                        onRead = if (!selecting && card is ClipboardCard.Text && !card.item.sensitive)
+                            ({ readingKey = card.key }) else null,
                         masked = card is ClipboardCard.Text && card.item.sensitive && card.key !in revealed,
                         selecting = selecting, keyboardFocused = keyboard?.active == true && card.key == focused,
                         previewHeight = previewHeight,
@@ -1076,6 +1087,7 @@ internal fun ClipboardBoardView(
                         ClipboardManager.getInstance(appContext).markNotSensitive(card.item.id, card.item.text)
                     })
                 } else if (card is ClipboardCard.Text) {
+                    add(LongPressMenuEntry(Icons.Default.ZoomIn, "查看全文") { readingKey = card.key })
                     add(LongPressMenuEntry(Icons.Default.ContentCut, "分词") { onSplit(card.item.text, card.item.id) })
                     editText?.let { edit -> add(LongPressMenuEntry(Icons.Default.Edit, "编辑") {
                         edit(card.item.id, card.item.text, card.item.code)
@@ -1230,6 +1242,16 @@ internal fun ClipboardBoardView(
                 ).joinToString("").ifEmpty { null },
                 tag = "clipboard-delete-menu", surfaceTag = "clipboard-board-action-card")
         }
+        readingItem?.let { item ->
+            key(item.id, item.text) {
+                ClipboardReader(item.text, onClose = { readingKey = null },
+                    onPaste = { readingKey = null; onSelectText(item.text) },
+                    onEdit = editText?.let { edit -> {
+                        readingKey = null
+                        edit(item.id, item.text, item.code)
+                    } })
+            }
+        }
     }
     }
 }
@@ -1266,6 +1288,7 @@ private fun ClipboardRecordCard(
     /** A recent picture without [previewHeight]: how tall, from its width, the records area and the picture. */
     imageHeight: ClipboardImageHeight = ClipboardImageHeight.STANDARD, recordsHeightDp: Float = Float.MAX_VALUE,
     /** A kept password not asked to be shown: dots instead of its text (#95). */
+    onRead: (() -> Unit)?,
     masked: Boolean = false,
     /** 点记录下的一小块（他 12-13）；null 不画那一排。 */
     onSnippet: ((String) -> Unit)? = null,
@@ -1318,7 +1341,7 @@ private fun ClipboardRecordCard(
                             .wrapContentHeight(Alignment.CenterVertically)
                             .padding(start = if (selecting || pinned) 28.dp else 8.dp,
                                 // 右下角「⋯」只让出 16dp（三个点画在最右边一窄条），一行记录照旧一行高（让 36dp 时 400dp 宽两列十个字就折成两行）。
-                                end = if (!selecting) 16.dp else if (pinned) 26.dp else 8.dp,
+                                end = if (onRead != null) 52.dp else if (!selecting) 16.dp else if (pinned) 26.dp else 8.dp,
                                 top = if (oneLine) 0.dp else 8.dp,
                                 bottom = if (oneLine) 0.dp else if (snippets.isNotEmpty()) 4.dp else 8.dp),
                         color = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
@@ -1326,7 +1349,7 @@ private fun ClipboardRecordCard(
                         maxLines = if (oneLine) 1 else if (previewHeight != null) 3 else maxLines,
                         overflow = TextOverflow.Ellipsis)
                     if (snippets.isNotEmpty() && onSnippet != null) ClipboardSnippetRow(snippets, card.key, onSnippet,
-                        Modifier.padding(start = if (pinned) 28.dp else 8.dp, end = 24.dp, bottom = 8.dp))
+                        Modifier.padding(start = if (pinned) 28.dp else 8.dp, end = if (onRead != null) 52.dp else 24.dp, bottom = 8.dp))
                 }
             }
             is ClipboardCard.Image -> {
@@ -1376,7 +1399,14 @@ private fun ClipboardRecordCard(
                 Modifier.align(corner).padding(4.dp), "clipboard-pin:${card.key}")
         }
         if (!selecting && card is ClipboardCard.Text) {
-            Box(Modifier.align(Alignment.BottomEnd).size(28.dp, 40.dp)
+            if (onRead != null) {
+                Box(Modifier.align(Alignment.BottomEnd).padding(end = 26.dp).size(28.dp, 36.dp)
+                    .testTag("clipboard-read:${card.key}")
+                    .clickable(role = Role.Button) { feedback?.invoke(); onRead() }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.ZoomIn, "查看全文", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                }
+            }
+            Box(Modifier.align(Alignment.BottomEnd).size(26.dp, 36.dp)
                 .testTag("clipboard-card-more:${card.key}")
                 .clickable(role = Role.Button, onClick = onLongClick), contentAlignment = Alignment.CenterEnd) {
                 Icon(Icons.Default.MoreVert, "更多操作", Modifier.size(18.dp), tint = colors.onSurfaceVariant)

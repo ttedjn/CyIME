@@ -59,9 +59,11 @@
 | `app/src/main/java/com/kingzcheung/xime/platform/AndroidPlatform.kt` | 登记 Android 10 候选栏弹窗屏幕定位能力 |
 | `app/src/main/java/com/kingzcheung/xime/service/VoiceKeyboardContainer.kt` | 弹出时短暂调整绘制位置，保持布局坐标 |
 | `app/src/main/java/com/kingzcheung/xime/ui/keyboard/ClipboardPanelExpansion.kt`、`ClipboardPanelGeometry.kt` | 全屏浏览临时状态、返回处理和可用高度，保留普通上拉比例 |
-| `app/src/main/java/com/kingzcheung/xime/ui/menubar/ClipboardBoardView.kt` | 剪贴板全屏/还原按钮、简彩配色与图片预览斜纹开关 |
+| `app/src/main/java/com/kingzcheung/xime/ui/menubar/ClipboardBoardView.kt` | 剪贴板全屏/还原按钮、简彩配色、图片预览斜纹开关与单条全文入口 |
+| `app/src/main/java/com/kingzcheung/xime/ui/menubar/ClipboardReader.kt` | 新增普通文字全文阅读层，支持选取、复制、编辑、整条粘贴和字号记忆（`jiancai_reader_size`）。敏感记录不提供入口 |
+| `app/build-logic/tasks-offline-translate.gradle.kts` | Release 单独准备已核验的 arm64 翻译库并校验 APK 内容 |
 | `app/src/main/java/com/kingzcheung/xime/clipboard/ClipboardBoard.kt` | 自动预览行数使用实际行高，原版 23 sp，简彩雾蓝灰与暖灰 24 sp |
-| `app/src/test/java/com/kingzcheung/xime/ui/keyboard/ClipboardPanelExpansionTest.kt`、`ui/menubar/ClipboardFeedbackTest.kt` | 剪贴板全屏尺寸、返回、收起与反馈测试 |
+| `app/src/test/java/com/kingzcheung/xime/ui/keyboard/ClipboardPanelExpansionTest.kt`、`ui/menubar/ClipboardFeedbackTest.kt` | 剪贴板全屏尺寸、返回、收起、反馈、全文阅读和长文本分段测试 |
 | `app/src/main/java/com/kingzcheung/xime/service/ImeWindowInsets.kt` | 新增 `resolveHostDisplayHeightPx()`，横屏过滤残留竖屏长边同时保留 DeX 外接屏兼容 |
 | `app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt` | 全屏剪贴板显示与触摸范围；窗口显示、隐藏、重建与销毁时管理简彩回弹补偿；新增 `plainClipboardTextForPaste()`；在 `loadDarkModePreference()`、Compose 根节点与窗口刷新 3 处统一调用 `resolveHostDisplayHeightPx()` 修复横屏首开悬浮键盘偏大 |
 | `app/src/test/java/com/kingzcheung/xime/service/EditorPasteTest.kt` | 新增 2 项测试覆盖包名缓存直粘与图片/空剪贴板回落 |
@@ -84,7 +86,7 @@
    Push-Location Y:\CyIME
    ```
    构建结束务必执行 `Pop-Location; subst Y: /D`。
-2. **跳过离线翻译大模型下载**：所有 Gradle 命令均附带 `-x prepareOfflineTranslateLibraries`。
+2. **跳过上游多架构翻译库任务**：所有 Gradle 命令均附带 `-x prepareOfflineTranslateLibraries`。该任务负责引擎库，语言模型由用户在应用内下载。独立任务 `prepareJiancaiEngine` 随 `preReleaseBuild` 运行，优先复用 `app/build/generated/translate-jniLibs/arm64-v8a/libcytranslate.so`。缺失或校验不符时，从上游 1.16.13 官方 arm64 APK 提取，校验 APK 及其中已剥离符号的库的 SHA-256。更新基线时同步核对上游签名、发布摘要、JNI 接口和库摘要。禁止提交 APK、运行库或个人词库。
 3. **测试与打包分开执行**（勿将 `--tests` 与 `:app:assembleRelease` 混在同一条命令）：
    ```powershell
    .\gradlew.bat :app:testDebugUnitTest --tests "com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreferencesAndBridgeTest" -x prepareOfflineTranslateLibraries --no-daemon
@@ -92,6 +94,7 @@
    ```
 4. **产物与签名校验**：
    - 产物：`app/build/outputs/apk/release/CyIME-<version>-arm64-v8a.apk`
+   - `:app:assembleRelease` 结束时必须校验 `lib/arm64-v8a/libcytranslate.so` 及其摘要，缺失或不匹配时构建失败。
    - 本地无 `app/keystore.properties` 时回落 `%USERPROFILE%\.android\debug.keystore`（与 CI 临时密钥不同，不可跨环境覆盖安装）。
    - 因 `minSdk = 28`，校验 v1+v2 须带 `--min-sdk-version 21`：
      `apksigner verify --verbose --print-certs --min-sdk-version 21 <apk>`

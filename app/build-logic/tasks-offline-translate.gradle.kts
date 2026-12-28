@@ -1,3 +1,4 @@
+import java.util.zip.ZipFile
 import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
@@ -92,4 +93,46 @@ val prepareOfflineTranslateLibraries by tasks.registering {
         }
     }
 }
-tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(prepareOfflineTranslateLibraries) }
+// The standalone libraries disappeared from the models release. Use the signed
+// upstream APK's stripped ARM64 library, pinned separately from the unstripped one.
+val jiancaiEngineHash = "a95f931495a5e87e5af29b04b7fbee09ce7fce2231c5c1e86c2363b3a99eb252"
+val jiancaiEngineEntry = "lib/arm64-v8a/libcytranslate.so"
+val jiancaiEngine = offlineTranslateLibraryRoot.map { it.file("arm64-v8a/libcytranslate.so") }
+val prepareJiancaiEngine by tasks.registering {
+    inputs.property("engineDigest", jiancaiEngineHash)
+    outputs.file(jiancaiEngine)
+    outputs.upToDateWhen {
+        val file = jiancaiEngine.get().asFile
+        file.isFile && offlineTranslateSha256(file) == jiancaiEngineHash
+    }
+    doLast {
+        val target = jiancaiEngine.get().asFile
+        if (target.isFile && offlineTranslateSha256(target) == jiancaiEngineHash) return@doLast
+        val apk = File(temporaryDir, "upstream.apk")
+        val engine = File(temporaryDir, "libcytranslate.so")
+        offlineTranslateDownload(
+            "https://github.com/Cyletix/CyIME/releases/download/1.16.13/CyIME-1.16.13-arm64-v8a.apk",
+            apk, "CyIME 1.16.13 arm64-v8a")
+        check(offlineTranslateSha256(apk) == "af99426f96f5d467ba5ea06cd52ce0781200bdaaec512fe2030dc7c46632e695")
+        ZipFile(apk).use { zip ->
+            zip.getInputStream(requireNotNull(zip.getEntry(jiancaiEngineEntry))).use { input ->
+                engine.outputStream().use { input.copyTo(it) }
+            }
+        }
+        check(offlineTranslateSha256(engine) == jiancaiEngineHash)
+        engine.copyTo(target, overwrite = true)
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(prepareJiancaiEngine) }
+val jiancaiReleaseDir = layout.buildDirectory.dir("outputs/apk/release")
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    doLast {
+        val apk = jiancaiReleaseDir.get().asFile.listFiles().orEmpty()
+            .filter { it.name.endsWith("-arm64-v8a.apk") }.maxByOrNull { it.lastModified() }
+        ZipFile(requireNotNull(apk)).use { zip ->
+            val entry = checkNotNull(zip.getEntry(jiancaiEngineEntry)) { "Missing $jiancaiEngineEntry" }
+            val hash = zip.getInputStream(entry).use { MessageDigest.getInstance("SHA-256").digest(it.readBytes()) }
+            check(hash.joinToString("") { "%02x".format(it) } == jiancaiEngineHash) { "Unexpected translation engine" }
+        }
+    }
+}
