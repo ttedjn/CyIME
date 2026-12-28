@@ -17,6 +17,17 @@ class ClipboardPanelExpansionTest {
     private val main = KeyboardPage.Main(MainType.FULL)
     private fun overlay(route: OverlayRoute) = KeyboardPage.Overlay(route, emptyList(), main)
 
+    @Test fun fullscreenUsesSafeHeightWithoutOverwritingPulledSize() {
+        val bounds = clipboardPanelBounds(280, 800, 60)
+        val pulled = bounds.pulled(.5f)
+        assertEquals(716, clipboardFullscreenHeight(800, 800, 24, 60))
+        assertEquals(716, clipboardFullscreenHeight(776, 800, 24, 60))
+        assertEquals(400, clipboardFullscreenHeight(460, 800, 24, 60))
+        assertEquals(1, clipboardFullscreenHeight(40, 40, 24, 60))
+        assertEquals(460, pulled)
+        assertEquals(640, bounds.expanded)
+    }
+
     @Test fun clipboardTabsSplitWordsAndArrangeAcceptExpansion() {
         val routes = (0..2).map { OverlayRoute.Clipboard(it) } +
             listOf(OverlayRoute.SplitWords("文字"), OverlayRoute.ClipboardTranslate("文字"), OverlayRoute.ToolbarCustomize)

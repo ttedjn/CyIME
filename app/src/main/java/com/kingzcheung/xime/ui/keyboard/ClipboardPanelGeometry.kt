@@ -11,6 +11,10 @@ internal fun clipboardPanelCanExpand(page: KeyboardPage, resizing: Boolean, comp
             it is OverlayRoute.ClipboardTranslate || it is OverlayRoute.ToolbarCustomize
     }
 
+/** 独立于上拉的 80% 上限。系统栏、工具栏和底部按钮只扣一次。 */
+internal fun clipboardFullscreenHeight(host: Int, physical: Int, statusBar: Int, reserved: Int): Int =
+    (minOf(host, physical - statusBar.coerceAtLeast(0)) - reserved.coerceAtLeast(0)).coerceAtLeast(1)
+
 internal data class ClipboardPanelBounds(val collapsed: Int, val expanded: Int) {
     fun clamp(height: Float): Float = height.coerceIn(collapsed.toFloat(), expanded.toFloat())
 

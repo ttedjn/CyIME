@@ -73,6 +73,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import com.kingzcheung.xime.ui.keyboard.LocalStretchFactor
 import com.kingzcheung.xime.ui.keyboard.LocalClipboardPanelExpansion
+import com.kingzcheung.xime.ui.keyboard.clipboardFullscreenHeight
+import com.kingzcheung.xime.ui.keyboard.rememberClipboardFullscreen
+import com.kingzcheung.xime.ui.keyboard.LocalClipboardFullscreen
 import com.kingzcheung.xime.ui.keyboard.clipboardPanelBounds
 import com.kingzcheung.xime.ui.keyboard.clipboardPanelCanExpand
 import com.kingzcheung.xime.ui.keyboard.rememberClipboardPanelExpansion
@@ -387,6 +390,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private var hasMeasuredBottomInsets = false
     private var systemButtonsVisible = false
     private var hostBottomGapPx = 0
+    // 全屏剪贴板覆盖宿主，应用仍只为普通键盘让位。悬浮键盘无需让位。
+    private var clipboardFullscreenReserveDp: Int? = null
     private val navigationUnderlay = ImeNavigationUnderlay()
 
     private fun floatingMinimumBottomDp() = imeBottomSpaceDp(floatingMinimumInsetPxState.value, resources.displayMetrics.density)
@@ -3152,6 +3157,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         fixedSideControlBounds = emptyList()
         navigationUnderlay.setCard(null)
         jiancaiShowMotion.stop()
+        clipboardFullscreenReserveDp = null
         keyboardContainer = VoiceKeyboardContainer(
             context = this,
             acceptTouchDown = { downTime ->
@@ -3224,6 +3230,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     state.handwritingExpanded, state.inputSessionId, instant = state.handwritingRestored)
                 val handwritingExpanded = handwritingExpansion.active
                 val clipboardPanelOpen = clipboardPanelCanExpand(page, state.showKeyboardResize, state.isCompact)
+                val clipboardFullscreen = rememberClipboardFullscreen(
+                    clipboardPanelOpen && (page as? KeyboardPage.Overlay)?.route is OverlayRoute.Clipboard &&
+                        !state.clipboardSearchVisible && !handwritingExpanded && !state.voiceCollapsed,
+                    state.inputSessionId)
+                val fullBoard = clipboardFullscreen?.value == true
                 val imagePanelExpanded = clipboardPanelOpen && state.clipboardImagesExpanded
                 androidx.compose.runtime.LaunchedEffect(isHandwritingMode, state.isCompact, state.voiceCollapsed) {
                     if (!isHandwritingMode && uiState.value.handwritingExpanded)
@@ -3376,10 +3387,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 // 浮动只收窄宽度，不再压缩按键行高或带入普通模式的底部留白。
                 val effectiveKeyboardHeight = when {
                     handwritingExpanded -> handwritingSize(keyboardHeight, (effectiveScreenH - floatingMinY).coerceAtLeast(1))
+                    fullBoard -> clipboardFullscreenHeight(screenHeightDp, physicalScreenDp, statusBarHeightDp,
+                        maxOf(activeBottomDp, visibleNavBarHeightDp) + contentBottomPaddingDp + bottomRowExtra +
+                            toolPanelAboveBar + preeditStripExtra)
                     clipboardExpansion != null -> clipboardExpansion.height.roundToInt()
                     else -> keyboardHeight
                 }
-                val floatingCardContentHeight = effectiveKeyboardHeight + floatingDragBarHeight
+                val floatingCardContentHeight = effectiveKeyboardHeight + if (fullBoard) 0 else floatingDragBarHeight
                 
                 val density = LocalDensity.current
                 // 统一使用 View 层多类型检测的 insets，避免 Compose
@@ -3449,7 +3463,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         gifRunning = backgroundMotionWindowShown.value && !state.isCompact && !state.voiceCollapsed,
                     ) {
                         // Sync FrameLayout height with Compose content height
-                        val totalDp = if (handwritingExpanded || state.showKeyboardResize || state.isCompact || state.voiceCollapsed || state.isFloatingMode) effectiveScreenH
+                        val totalDp = if (!fullBoard && (handwritingExpanded || state.showKeyboardResize || state.isCompact || state.voiceCollapsed || state.isFloatingMode)) effectiveScreenH
                             else contentHeight + contentBottomPaddingDp + activeBottomDp
                         SideEffect {
                             val editingPreview = (settingsPreviewPanel == KeyboardPanelLaunch.Panel.RESIZE && state.showKeyboardResize) ||
@@ -3457,6 +3471,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     (page as? KeyboardPage.Overlay)?.route == OverlayRoute.ToolbarCustomize)
                             keyboardContainer.importantForAccessibility = if (settingsPreviewEditor && !editingPreview)
                                 View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                            if (fullBoard || !com.kingzcheung.xime.ui.skin.jiancai.needsRebound(state)) {
+                                jiancaiShowMotion.stop()
+                            }
                             currentResolvedKeyboardSize = protectedSize
                             // 容器物理高度 = Compose 内容总高（含底部留白），全模式统一。
                             // 容器高度变化 → View 层 relayout → traversal → onComputeInsets
@@ -3465,6 +3482,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             // 无需 +1dp hack 强制造型变化。
                             handwritingNormalInsetDp = keyboardHeight + maxOf(state.keyboardBottomPaddingDp, bottomRowNormal) + activeBottomDp
                             handwritingOverlayActive = handwritingExpanded
+                            clipboardFullscreenReserveDp = when {
+                                !fullBoard -> null
+                                state.isFloatingMode -> 0
+                                else -> (clipboardExpansion?.height?.roundToInt() ?: keyboardHeight) +
+                                    overlayPanelExtra + contentBottomPaddingDp + activeBottomDp
+                            }
                             keyboardContainer.updateHeight(totalDp)
                             currentEffectiveKeyboardHeight = if (state.isFloatingMode) floatingCardContentHeight + overlayPanelExtra
                                 else if (state.isCompact) HARDWARE_CANDIDATE_BAR_HEIGHT
@@ -3935,7 +3958,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             )
                         }
                         Box(
-                            modifier = if (handwritingExpanded) Modifier.fillMaxWidth().height(effectiveKeyboardHeight.dp)
+                            modifier = if (fullBoard) Modifier.fillMaxWidth()
+                                .height((contentHeight + contentBottomPaddingDp).dp)
+                                .align(androidx.compose.ui.Alignment.BottomCenter).offset(y = (-activeBottomDp).dp)
+                            else if (handwritingExpanded) Modifier.fillMaxWidth().height(effectiveKeyboardHeight.dp)
                                 .align(androidx.compose.ui.Alignment.BottomCenter).offset(y = (-handwritingSize(
                                     if (state.isFloatingMode) state.floatingOffsetY.coerceAtLeast(floatingMinY) else activeBottomDp,
                                     activeBottomDp)).dp)
@@ -3955,6 +3981,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         CompositionLocalProvider(
                             com.kingzcheung.xime.clipboard.LocalClipboardKeyboardNavigation provides clipboardKeyboard,
                             LocalStretchFactor provides state.stretchFactor,
+                            LocalClipboardFullscreen provides clipboardFullscreen,
                             LocalClipboardPanelExpansion provides clipboardExpansion,
                         ) {
                             // 注意：kbState 只承载键盘按键/布局状态，不承载候选数据。
@@ -3963,7 +3990,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             // KeyboardView（按键区）跳过重组，只有读取 candidateState 的候选栏重组，
                             // 避免长按退格时高频候选更新触发整个键盘重组导致候选栏闪烁。
                             val kbState = remember(
-                                state,
+                                state, fullBoard, inputWindowWidthDp,
                                 isDarkTheme,
                                 effectiveKeyboardHeight,
                                 // Without this key the keyboard view kept a stale results height (0) and the keys
@@ -3995,7 +4022,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     handwritingControlsOffsetX = handwritingNormalX - handwritingOffsetX,
                                     handwritingNormalHeightDp = keyboardHeight,
                                     keyboardHeightDp = effectiveKeyboardHeight,
-                                    keyboardWidthDp = if (handwritingExpanded) handwritingWidth else protectedSize.width,
+                                    keyboardWidthDp = if (fullBoard) inputWindowWidthDp else if (handwritingExpanded) handwritingWidth else protectedSize.width,
                                     keyboardBottomPaddingDp = contentBottomPaddingDp + (activeBottomDp - previewInsetDp),
                                     keyboardOpacity = state.keyboardOpacity,
                                     // 词库部署/加载期间键盘区显示加载页（之前没传进来，加载页从不出现）。
@@ -4024,12 +4051,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     isCalculatorMode = calculatorEngine.isActive(),
                                     inputSessionId = state.inputSessionId,
                                     isAddressField = state.isAddressField,
-                                    isFloatingMode = state.isFloatingMode && !handwritingExpanded,
+                                    isFloatingMode = state.isFloatingMode && !handwritingExpanded && !fullBoard,
                                     isHandwritingMode = isHandwritingMode,
                                     // Floating cards remain draggable even when an old size is being protected.
                                     floatingOffsetX = state.floatingOffsetX,
                                     floatingOffsetY = state.floatingOffsetY,
-                                    floatingRotation = if (state.isFloatingMode && !handwritingExpanded) state.floatingRotation else 0f,
+                                    floatingRotation = if (state.isFloatingMode && !handwritingExpanded && !fullBoard) state.floatingRotation else 0f,
                                     floatingMinOffsetY = floatingMinY,
                                     floatingScreenHeightDp = effectiveScreenH,
                                     resizePreviewWidthDp = state.resizePreviewWidthDp,
@@ -6373,6 +6400,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        jiancaiShowMotion.stop()
         if (directBootLocked && !promoteFromDirectBootIfUnlocked("onConfigurationChanged", rebindActiveEditor = true)) {
             super.onConfigurationChanged(newConfig)
             directBootInputView?.onConfigurationUpdated(newConfig)
@@ -6888,7 +6916,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 键盘一出来 CPU 测速就停（设置页里测到一半也停），不和打字抢 CPU。
         com.kingzcheung.xime.runtime.adaptation.CpuBenchmarkRunner.keyboardShown = true
         if (!imeWindowShown && ::keyboardContainer.isInitialized) {
-            jiancaiShowMotion.start(keyboardContainer) { uiState.value }
+            window.window?.let { jiancaiShowMotion.start(it, keyboardContainer, uiState.value) }
         }
         backgroundMotionWindowShown.value = true
         imeWindowShown = true
@@ -8015,6 +8043,17 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     private fun computeImeInsets(outInsets: Insets) {
         val state = uiState.value
+        clipboardFullscreenReserveDp?.let { reserve ->
+            val decor = window.window?.decorView ?: return@let
+            val top = decor.height - (reserve * resources.displayMetrics.density).roundToInt()
+            outInsets.contentTopInsets = top.coerceIn(0, decor.height)
+            outInsets.visibleTopInsets = outInsets.contentTopInsets
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+            val origin = IntArray(2)
+            keyboardContainer.getLocationInWindow(origin)
+            outInsets.touchableRegion.set(0, origin[1], decor.width, origin[1] + keyboardContainer.height)
+            return
+        }
         if ((state.handwritingExpanded || handwritingOverlayActive) &&
             (keyboardViewModel.page.value.underlyingPage() as? KeyboardPage.Main)?.type == com.kingzcheung.xime.keyboard.MainType.HANDWRITING) {
             val windowHeight = window.window?.decorView?.height ?: resources.displayMetrics.heightPixels

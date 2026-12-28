@@ -60,7 +60,7 @@ internal fun JiancaiSettingsSection(
                     SettingsToggleItem(
                         icon = Icons.TwoTone.Tune,
                         title = "减轻键盘弹出回弹",
-                        subtitle = "实验功能，仅用于小米竖屏固定键盘。若弹出时出现二次移动，请关闭后对比。",
+                        subtitle = "小米竖屏固定键盘实验功能。调整弹出末段和底边，下次弹出时生效。如出现错位请关闭。",
                         checked = prefsState.reboundEnabled,
                         onCheckedChange = { checked ->
                             JiancaiPreferences.setReboundEnabled(context, checked)

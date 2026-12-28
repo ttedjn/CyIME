@@ -30,6 +30,20 @@ internal const val CLIPBOARD_PANEL_PULL_KEY = "panel_pull_share"
 internal fun clipboardPanelPull(prefs: android.content.SharedPreferences): Float =
     clipboardPanelShare(prefs.getFloat(CLIPBOARD_PANEL_PULL_KEY, 1f))
 
+// 浏览全屏只属于本次剪贴板，不写入上拉比例，也不改变拆词、翻译等共用面板。
+internal val LocalClipboardFullscreen = compositionLocalOf<MutableState<Boolean>?> { null }
+
+@Composable
+internal fun rememberClipboardFullscreen(available: Boolean, sessionId: Long): MutableState<Boolean>? {
+    if (!available) return null
+    val full = remember(sessionId) { mutableStateOf(false) }
+    if (full.value) DisposableEffect(full) {
+        val unregister = KeyboardPopupBack.register { full.value = false }
+        onDispose { unregister() }
+    }
+    return full
+}
+
 internal val LocalClipboardPanelExpansion = staticCompositionLocalOf<ClipboardPanelExpansion?> { null }
 
 internal class ClipboardPanelExpansion(
@@ -158,7 +172,7 @@ internal fun rememberClipboardPanelExpansion(
 /** Header dragging uses screen coordinates even while the IME window changes height. */
 internal fun Modifier.clipboardPanelExpandGesture(): Modifier = composed {
     val panel = LocalClipboardPanelExpansion.current
-    if (panel == null) this else {
+    if (panel == null || LocalClipboardFullscreen.current?.value == true) this else {
         val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
         onGloballyPositioned { coordinates[0] = it }.pointerInput(panel) {
             fun screenY(localY: Float): Float? = coordinates[0]
@@ -209,7 +223,7 @@ internal fun Modifier.clipboardPanelCollapseGesture(enabled: Boolean, atTop: () 
     val panel = LocalClipboardPanelExpansion.current
     val currentEnabled by rememberUpdatedState(enabled)
     val currentAtTop by rememberUpdatedState(atTop)
-    if (panel == null) this else {
+    if (panel == null || LocalClipboardFullscreen.current?.value == true) this else {
         val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
         onGloballyPositioned { coordinates[0] = it }.pointerInput(panel) {
             fun screenPoint(local: Offset): Offset? = coordinates[0]?.takeIf { it.isAttached }

@@ -36,7 +36,6 @@ enum class PlatformFeature(val minSdk: Int, val label: String) {
 
     // —— 外观 ——
     POPUP_SCREEN_LAYOUT(Build.VERSION_CODES.Q, "弹窗按屏幕坐标布局"),
-    ATTACHED_SURFACE(Build.VERSION_CODES.S, "输入法窗口附属绘制层"),
     WINDOW_BLUR(Build.VERSION_CODES.S, "跨窗口模糊（玻璃背景）"),
     RENDER_EFFECT(Build.VERSION_CODES.S, "RenderEffect（玻璃文字托底）"),
     STRETCH_OVERSCROLL(Build.VERSION_CODES.S, "列表拉伸回弹（键盘里统一关掉，见 NoKeyboardOverscroll）"),
@@ -178,8 +177,6 @@ object AndroidPlatform {
     // —— 外观 ——
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.Q)
     val popupScreenLayout: Boolean = has(PlatformFeature.POPUP_SCREEN_LAYOUT)
-    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
-    val attachedSurface: Boolean = has(PlatformFeature.ATTACHED_SURFACE)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
     val windowBlur: Boolean = has(PlatformFeature.WINDOW_BLUR)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)

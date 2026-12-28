@@ -16,7 +16,7 @@
 - **图标资产**：`docs/icon_jiancai.png`、`app/src/main/res/drawable-nodpi/jiancai_launcher_full.png`、`mipmap-anydpi-v26/jiancai_launcher.xml`、`mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/jiancai_launcher.png`、`values/colors_jiancai.xml`
 - **皮肤代码**：`app/src/main/java/com/kingzcheung/xime/ui/skin/jiancai/`
   - `JiancaiPreferences.kt` / `JiancaiSettingsSection.kt`：独立 `jiancai_*` 偏好域（总开关、彩色工具栏、点按气泡、滑动角标、长按空格语音、退格跳过联想、Shift 点按循环、输入态左侧键变形）与设置页 3 卡片布局及 `JiancaiTakeoverBanner`
-  - `JiancaiShowMotion.kt`：小米 Android 12+ 竖屏固定键盘弹出回弹补偿实验，识别到 HyperOS 4 时默认开启。独立开关 `jiancai_show_rebound`，仅做短时绘制补偿和底边遮缝，不改窗口高度与触摸区域。
+  - `JiancaiShowMotion.kt`：小米 Android 11+ 竖屏固定键盘弹出回弹补偿实验，识别到 HyperOS 4 时默认开启。独立开关 `jiancai_show_rebound`，按实际绘制时间补偿弹出末段。尝试将不透明窗口底边下移，按实测越界量抵消卡片位移。日志 JiancaiShow 记录绘制幅度和实际/请求越界量。
   - `JiancaiSettingsSearch.kt`：按皮肤状态生成设置搜索索引，隐藏的原生外观项定位到简彩总开关，桌面图标独立可用。
   - `JiancaiTheme.kt`：色值令牌、字体/图标缓存（`fontLock` + O(1) `QWERTY_INDEX_MAP`）、`JiancaiKeyCallbackHolder`、原生 `ViewOverlay` 气泡（仅大写 `A–Z` 走位图、缓存原点坐标）、`graphicsLayer()` 单键重绘隔离
   - `JiancaiActionExecutor.kt`：百度 `F1~F84` / `Z+*` 动作桥接与长按语音会话控制
@@ -55,9 +55,13 @@
 | `app/src/main/java/com/kingzcheung/xime/service/FeedbackManager.kt` | 按键反馈延迟优化 |
 | `app/src/main/java/com/kingzcheung/xime/service/EditorPaste.kt` | `CHECK_MS` 降至 `180L`，新增会话级 `directCommitPackages`（上限 64）缓存兜底包名以实现后续 `0ms` 直粘；图片/空剪贴板仍交还宿主 |
 | `app/src/main/java/com/kingzcheung/xime/service/ImeSchemaController.kt` | 简彩开启且非内部/终端输入框时，纯文本剪贴板直接 `commitPastedText`（解决未授剪贴板权限延迟与微信失效） |
-| `app/src/main/java/com/kingzcheung/xime/platform/AndroidPlatform.kt` | 登记 Android 12 附属绘制层与 Android 10 候选栏弹窗屏幕定位能力 |
+| `app/src/main/java/com/kingzcheung/xime/platform/AndroidPlatform.kt` | 登记 Android 10 候选栏弹窗屏幕定位能力 |
+| `app/src/main/java/com/kingzcheung/xime/service/VoiceKeyboardContainer.kt` | 弹出时短暂调整绘制位置，保持布局坐标 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/ClipboardPanelExpansion.kt`、`ClipboardPanelGeometry.kt` | 全屏浏览临时状态、返回处理和可用高度，保留普通上拉比例 |
+| `app/src/main/java/com/kingzcheung/xime/ui/menubar/ClipboardBoardView.kt` | 剪贴板全屏/还原按钮 |
+| `app/src/test/java/com/kingzcheung/xime/ui/keyboard/ClipboardPanelExpansionTest.kt`、`ui/menubar/ClipboardFeedbackTest.kt` | 剪贴板全屏尺寸、返回、收起与反馈测试 |
 | `app/src/main/java/com/kingzcheung/xime/service/ImeWindowInsets.kt` | 新增 `resolveHostDisplayHeightPx()`，横屏过滤残留竖屏长边同时保留 DeX 外接屏兼容 |
-| `app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt` | 窗口显示、隐藏、重建与销毁时管理简彩回弹补偿；新增 `plainClipboardTextForPaste()`；在 `loadDarkModePreference()`、Compose 根节点与窗口刷新 3 处统一调用 `resolveHostDisplayHeightPx()` 修复横屏首开悬浮键盘偏大 |
+| `app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt` | 全屏剪贴板显示与触摸范围；窗口显示、隐藏、重建与销毁时管理简彩回弹补偿；新增 `plainClipboardTextForPaste()`；在 `loadDarkModePreference()`、Compose 根节点与窗口刷新 3 处统一调用 `resolveHostDisplayHeightPx()` 修复横屏首开悬浮键盘偏大 |
 | `app/src/test/java/com/kingzcheung/xime/service/EditorPasteTest.kt` | 新增 2 项测试覆盖包名缓存直粘与图片/空剪贴板回落 |
 
 ## 本地构建与校验规则（Windows PowerShell 5.1）

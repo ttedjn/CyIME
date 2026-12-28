@@ -2,115 +2,130 @@ package com.kingzcheung.xime.ui.skin.jiancai
 
 import android.animation.ValueAnimator
 import android.content.res.Configuration
-import android.view.Surface
-import android.view.SurfaceControl
-import android.view.View
-import android.view.animation.TranslateAnimation
-import androidx.annotation.RequiresApi
+import android.graphics.drawable.ColorDrawable
+import android.view.Gravity
+import android.view.Window
+import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.doOnPreDraw
 import com.kingzcheung.xime.platform.AndroidPlatform
 import com.kingzcheung.xime.platform.DeviceVendor
 import com.kingzcheung.xime.platform.OemRom
 import com.kingzcheung.xime.service.InputUIState
+import com.kingzcheung.xime.service.VoiceKeyboardContainer
+import com.kingzcheung.xime.util.FileLogger
 import kotlin.math.roundToInt
 
 internal val supportsJiancaiRebound by lazy {
-    AndroidPlatform.attachedSurface && AndroidPlatform.vendor == DeviceVendor.XIAOMI
+    AndroidPlatform.windowMetrics && AndroidPlatform.vendor == DeviceVendor.XIAOMI
 }
 
 internal val defaultJiancaiRebound by lazy {
     supportsJiancaiRebound && AndroidPlatform.rom.let { it?.name == "HyperOS" && OemRom.major(it) == 4 }
 }
 
-// 1280 × 2772 录屏中，按键和顶栏一起向上越过终点约 6 px，约 4 帧后落稳。
-// 系统只移动合成层。首帧起保留少量向下余量，在回落期平滑撤掉，不改布局或上报的 Insets。
 internal fun reboundDistancePx(width: Int): Int =
     (width * (6f / 1280f)).roundToInt().coerceIn(0, 8)
 
-internal fun reboundRelease(fraction: Float): Float {
-    val t = ((fraction - 0.56f) / 0.44f).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
+// 录屏的峰值后约 150ms 向下回落 6px。让内容在此期间仍以足够速度上行，最后减速停稳。
+// 以容器实际绘制的第一帧计时，避免系统准备窗口时消耗动画时间。
+internal const val SHOW_SETTLE_MS = 380
+
+internal fun reboundDrawOffset(distance: Int, fraction: Float): Float {
+    val t = fraction.coerceIn(0f, 1f)
+    return distance * when {
+        t < .4f -> 2.5f
+        t < .9f -> 2.5f - (t - .4f) * 4.5f
+        else -> 25f * (1f - t) * (1f - t)
+    }
 }
+
+internal fun measuredOverhang(windowBottom: Int, displayBottom: Int, requested: Int): Int =
+    (windowBottom - displayBottom).takeIf { it in 1..requested } ?: 0
 
 internal fun needsRebound(state: InputUIState): Boolean =
     !state.isFloatingMode && !state.isCompact && !state.isVoiceMode && !state.voiceCollapsed &&
-        !state.handwritingExpanded && !state.showKeyboardResize && state.keyboardOpacity >= 1f
+        !state.handwritingExpanded && !state.showKeyboardResize
 
-/** 每次真实显示只启动一次。用绘制动画避开语音切换使用的 translationY 和窗口测量。 */
+/** 仅调整本次显示的 IME 窗口，系统拒绝越界布局时不扣底边。 */
 internal class JiancaiShowMotion {
-    private var cancel: (() -> Unit)? = null
+    private var cleanup: (() -> Unit)? = null
 
     fun stop() {
-        val cleanup = cancel
-        cancel = null
-        cleanup?.invoke()
+        val undo = cleanup
+        cleanup = null
+        undo?.invoke()
     }
 
-    fun start(view: View, state: () -> InputUIState) {
+    fun start(window: Window, view: VoiceKeyboardContainer, state: InputUIState) {
         stop()
-        if (!AndroidPlatform.attachedSurface || !supportsJiancaiRebound || !ValueAnimator.areAnimatorsEnabled()) return
+        if (!supportsJiancaiRebound || !AndroidPlatform.windowMetrics) return
         val context = view.context
-        if (!JiancaiPreferences.isSkinEnabled(context) || !JiancaiPreferences.isReboundEnabled(context)) return
-        val listener = view.doOnPreDraw {
-            cancel = null
-            if (view.resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT ||
-                !needsRebound(state()) || view.animation != null || view.width <= 0 || view.height <= 0 ||
-                view.display?.displayId != android.view.Display.DEFAULT_DISPLAY) return@doOnPreDraw
-            val shift = reboundDistancePx(view.width)
-            if (shift == 0) return@doOnPreDraw
-            val scale = android.provider.Settings.Global.getFloat(context.contentResolver,
-                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-            if (scale !in 0.25f..2f) return@doOnPreDraw
-            val motion = TranslateAnimation(0f, 0f, shift.toFloat(), 0f).apply {
-                duration = (380 * scale).toLong()
-                setInterpolator { reboundRelease(it) }
-            }
-            view.startAnimation(motion)
-            val edge = if (AndroidPlatform.attachedSurface) bottomEdge(view.rootView, shift + 2) else null
-            val finish = Runnable { stop() }
-            cancel = {
-                view.removeCallbacks(finish)
-                if (view.animation === motion) view.clearAnimation()
-                edge?.invoke()
-            }
-            view.postDelayed(finish, motion.duration + 80L)
+        if (!JiancaiPreferences.isSkinEnabled(context) || !JiancaiPreferences.isReboundEnabled(context)) {
+            FileLogger.d("JiancaiShow", "disabled")
+            return
         }
-        cancel = { listener.removeListener() }
-    }
-
-    // 窗口本身上移时，普通 View 画不到边界之外。额外色条只挂到自己的 IME 根层下，
-    // 位于屏幕底边之外，不接收触摸。系统若裁剪子层，仍保留上面的按键位移补偿。
-    @RequiresApi(31)
-    private fun bottomEdge(root: View, height: Int): (() -> Unit)? {
-        val parent = root.rootSurfaceControl ?: return null
-        val layer = runCatching {
-            SurfaceControl.Builder().setName("CyIME bottom edge").setBufferSize(16, 16).build()
-        }.getOrNull() ?: return null
-        val release = {
-            runCatching { SurfaceControl.Transaction().use { it.reparent(layer, null).apply() } }
-            layer.release()
+        val decor = window.decorView
+        if (context.resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT ||
+            !needsRebound(state) || !ValueAnimator.areAnimatorsEnabled() ||
+            (decor.display?.displayId ?: 0) != 0) {
+            FileLogger.d("JiancaiShow", "skipped: portrait=${context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT} fixed=${needsRebound(state)} animations=${ValueAnimator.areAnimatorsEnabled()}")
+            return
         }
-        return try {
-            val surface = Surface(layer)
-            try {
-                val canvas = surface.lockCanvas(null)
-                try { canvas.drawColor(JiancaiTokens.WindowBg.toArgb()) }
-                finally { surface.unlockCanvasAndPost(canvas) }
-            } finally { surface.release() }
-            val tx = parent.buildReparentTransaction(layer) ?: run { release(); return null }
-            tx.use {
-                it.setPosition(layer, 0f, root.height.toFloat())
-                    .setScale(layer, root.width / 16f, height / 16f)
-                    .setVisibility(layer, true).apply()
+        val scale = android.provider.Settings.Global.getFloat(context.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        if (scale !in 0.25f..2f) {
+            FileLogger.d("JiancaiShow", "skipped: scale=$scale")
+            return
+        }
+        val display = window.windowManager.currentWindowMetrics.bounds
+        val distance = reboundDistancePx(display.width())
+        if (distance == 0) return
+        val attrs = window.attributes
+        val flag = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        val extend = attrs.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.BOTTOM &&
+            attrs.y == 0 && attrs.flags and flag == 0 && state.keyboardOpacity >= 1f
+        val requested = if (extend) distance + 2 else 0
+        val edge = ColorDrawable(JiancaiTokens.WindowBg.toArgb())
+        var margin = 0
+        fun adjustMargin(delta: Int) {
+            val params = view.layoutParams as? FrameLayout.LayoutParams ?: return
+            if (delta == margin) return
+            params.bottomMargin += delta - margin
+            margin = delta
+            view.layoutParams = params
+        }
+        if (extend) {
+            attrs.y = -requested
+            attrs.flags = attrs.flags or flag
+            window.attributes = attrs
+        }
+        // 先预留请求值，避免第一帧在实测回调后再次移动卡片。
+        if (extend) adjustMargin(requested)
+        val listener = decor.doOnPreDraw {
+            val pos = IntArray(2)
+            decor.getLocationOnScreen(pos)
+            val extra = measuredOverhang(pos[1] + decor.height, display.bottom, requested)
+            adjustMargin(extra)
+            if (extra > 0) {
+                edge.setBounds(0, decor.height - extra, decor.width, decor.height)
+                decor.overlay.add(edge)
             }
-            release
-        } catch (e: RuntimeException) {
-            release()
-            null
-        } catch (e: Surface.OutOfResourcesException) {
-            release()
-            null
+            view.beginShowDraw(distance, (SHOW_SETTLE_MS * scale).roundToInt())
+            FileLogger.d("JiancaiShow", "draw=$distance edge=$extra/$requested scale=$scale")
+        }
+        cleanup = {
+            listener.removeListener()
+            view.endShowDraw()
+            if (extend) {
+                decor.overlay.remove(edge)
+                adjustMargin(0)
+                val current = window.attributes
+                if (current.y == -requested) current.y = 0
+                current.flags = current.flags and flag.inv()
+                window.attributes = current
+            }
         }
     }
 }

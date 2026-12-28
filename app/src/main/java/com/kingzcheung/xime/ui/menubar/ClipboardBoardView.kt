@@ -782,6 +782,7 @@ internal fun ClipboardBoardView(
         }
 
         Column(Modifier.fillMaxSize()) {
+            val fullscreen = LocalClipboardFullscreen.current
             if (showControls) Row(Modifier.fillMaxWidth().clipboardPanelExpandGesture()
                 .testTag("clipboard-controls").padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -815,7 +816,7 @@ internal fun ClipboardBoardView(
                         CompactClipboardAction(Icons.Default.VerticalAlignTop, "查看刚复制的内容", {
                             pending = null
                             scope.launch { gridState.scrollToItem(latestIndex) }
-                        }, "clipboard-latest", label = "最新")
+                        }, "clipboard-latest", label = if (compactControls) null else "最新")
                     }
                     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -855,6 +856,12 @@ internal fun ClipboardBoardView(
                             (tab as? ClipboardTab.Group)?.let { group -> "新增到「${group.label}」" } ?: "新增固定内容",
                             it, "clipboard-add-pinned")
                     }
+                    if (fullscreen != null) {
+                        val isFull = fullscreen.value
+                        CompactClipboardAction(if (isFull) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            if (isFull) "退出全屏" else "全屏浏览剪贴板",
+                            { fullscreen.value = !isFull }, "clipboard-fullscreen")
+                    }
                     CompactClipboardAction(Icons.Default.MoreHoriz, "更多操作", {
                         moreAnchor = menuPosition(moreBounds[0], false); menu = !menu
                     }, "clipboard-more", modifier = Modifier.onGloballyPositioned { moreBounds[0] = it.boundsInRoot() })
@@ -873,7 +880,9 @@ internal fun ClipboardBoardView(
                 // Expanding exposes more records, not taller cards. Use the normal keyboard's
                 // records area even at the expanded endpoint, so releasing cannot reflow the grid.
                 val chromeHeight = remember(expansion, maxWidth, density.fontScale) {
-                    expansion?.let { kotlin.math.round(it.height) - maxHeight.value } ?: 0f
+                    expansion?.let {
+                        if (fullscreen?.value == true) 0f else kotlin.math.round(it.height) - maxHeight.value
+                    } ?: 0f
                 }
                 val stableRecordsHeight = expansion?.let { (it.collapsedHeight - chromeHeight).coerceAtLeast(0f) }
                     ?: maxHeight.value

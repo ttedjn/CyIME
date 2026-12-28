@@ -46,10 +46,24 @@ class JiancaiPreferencesAndBridgeTest {
     fun reboundMatchesRecordingAndSettlesOnce() {
         assertEquals(6, reboundDistancePx(1280))
         assertEquals(8, reboundDistancePx(3000))
-        assertEquals(0f, reboundRelease(0.55f), 0f)
-        assertEquals(1f, reboundRelease(1f), 0f)
-        val frames = (0..100).map { reboundRelease(it / 100f) }
-        assertTrue(frames.zipWithNext().all { (a, b) -> a <= b && b in 0f..1f })
+        assertEquals(0f, reboundDrawOffset(6, 1f), 0f)
+        val frames = (0..100).map { reboundDrawOffset(6, it / 100f) }
+        assertTrue(frames.zipWithNext().all { (a, b) -> a >= b && b >= 0f })
+        // 微信录屏 16..21 帧，间隔约 41ms。验证回落阶段可见按键不会再次下移超过 1px。
+        val visible = listOf(1823, 1812, 1811, 1814, 1815, 1817).mapIndexed { i, top ->
+            top + reboundDrawOffset(6, (160 + 41 * i).toFloat() / SHOW_SETTLE_MS)
+        }
+        assertTrue(visible.zipWithNext().all { (a, b) -> b - a <= 1f })
+        assertEquals(1817f, visible.last(), .5f)
+    }
+
+    @Test
+    fun bottomMarginOnlyAccountsForActualWindowOverhang() {
+        assertEquals(8, measuredOverhang(2780, 2772, 8))
+        assertEquals(0, measuredOverhang(2772, 2772, 8))
+        assertEquals(0, measuredOverhang(2710, 2772, 8))
+        assertEquals(0, measuredOverhang(2772, 1280, 8))
+        assertEquals(0, measuredOverhang(2780, 2772, 0))
     }
 
     @Test
@@ -60,7 +74,7 @@ class JiancaiPreferencesAndBridgeTest {
         assertFalse(needsRebound(fixed.copy(voiceCollapsed = true)))
         assertFalse(needsRebound(fixed.copy(handwritingExpanded = true)))
         assertFalse(needsRebound(fixed.copy(showKeyboardResize = true)))
-        assertFalse(needsRebound(fixed.copy(keyboardOpacity = 0.7f)))
+        assertTrue(needsRebound(fixed.copy(keyboardOpacity = 0.7f)))
     }
 
     @Test

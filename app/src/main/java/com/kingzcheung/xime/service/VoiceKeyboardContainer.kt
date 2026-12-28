@@ -25,6 +25,39 @@ class VoiceKeyboardContainer(
     private val onFingerDown: () -> Unit = {},
 ) : FrameLayout(context) {
 
+    private var showStartMs = -1L
+    private var showDurationMs = 0
+    private var showDistance = 0
+
+    internal fun beginShowDraw(distance: Int, durationMs: Int) {
+        showStartMs = -1L
+        showDurationMs = durationMs
+        showDistance = distance
+        invalidate()
+    }
+
+    internal fun endShowDraw() {
+        if (showDurationMs == 0) return
+        showDurationMs = 0
+        invalidate()
+    }
+
+    // 仅平移这一帧的绘制内容。窗口避让计算和 Compose 坐标不随动画逐帧变化。
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        if (showDurationMs == 0) return super.dispatchDraw(canvas)
+        val now = drawingTime
+        if (showStartMs < 0) showStartMs = now
+        val fraction = (now - showStartMs).toFloat() / showDurationMs
+        if (fraction >= 1f) {
+            showDurationMs = 0
+            return super.dispatchDraw(canvas)
+        }
+        val save = canvas.save()
+        canvas.translate(0f, com.kingzcheung.xime.ui.skin.jiancai.reboundDrawOffset(showDistance, fraction))
+        try { super.dispatchDraw(canvas) } finally { canvas.restoreToCount(save) }
+        postInvalidateOnAnimation()
+    }
+
     private var discardTouchGesture = false
     private var primaryMouseDown = false
     private var isTrackingVoiceButtons = false

@@ -7,12 +7,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.clipboard.ClipboardItem
+import com.kingzcheung.xime.ui.keyboard.KeyboardPopupBack
+import com.kingzcheung.xime.ui.keyboard.LocalClipboardFullscreen
+import com.kingzcheung.xime.ui.keyboard.rememberClipboardFullscreen
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
@@ -29,17 +33,18 @@ import org.robolectric.annotation.Config
 class ClipboardFeedbackTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun tappingCategoryActionAndCardTriggersFeedback() {
+    @Test fun fullscreenRestoresWithButtonOrBackAndKeepsActionFeedback() {
         KeyboardThemes.initFromConfig(rule.activity)
         var feedbacks = 0
         var selectedText: String? = null
-        val items = listOf(
-            ClipboardItem(1L, "测试剪贴板反馈", timestamp = 1000L),
-        )
+        val items = listOf(ClipboardItem(1L, "测试剪贴板反馈", timestamp = 1000L)) +
+            (2L..60L).map { ClipboardItem(it, "剪贴板记录 $it", timestamp = 1000L - it) }
         rule.setContent {
             XimeTheme(darkTheme = false) {
-                CompositionLocalProvider(LocalKeyboardInputPreferences provides KeyboardInputPreferences()) {
-                    Box(Modifier.width(400.dp).height(300.dp)) {
+                val full = rememberClipboardFullscreen(true, 1L)!!
+                CompositionLocalProvider(LocalKeyboardInputPreferences provides KeyboardInputPreferences(),
+                    LocalClipboardFullscreen provides full) {
+                    Box(Modifier.width(360.dp).height(if (full.value) 720.dp else 300.dp)) {
                         ClipboardBoardView(
                             textItems = items,
                             images = emptyList(),
@@ -67,6 +72,23 @@ class ClipboardFeedbackTest {
                 }
             }
         }
+        fun boardHeight() = rule.onNodeWithTag("clipboard-records-region").fetchSemanticsNode().size.height
+        fun visibleCards() = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("clipboard cards") { node ->
+            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)
+                ?.startsWith("clipboard-card:text:") == true
+        }).fetchSemanticsNodes().size
+        val normal = boardHeight()
+        val normalCount = visibleCards()
+        rule.onNodeWithTag("clipboard-fullscreen").performClick()
+        org.junit.Assert.assertTrue(boardHeight() > normal)
+        org.junit.Assert.assertTrue(visibleCards() > normalCount)
+        rule.runOnIdle { org.junit.Assert.assertTrue(KeyboardPopupBack.dismissTop()) }
+        assertEquals(normal, boardHeight())
+        rule.onNodeWithTag("clipboard-fullscreen").performClick()
+        rule.onNodeWithTag("clipboard-fullscreen").performClick()
+        assertEquals(normal, boardHeight())
+        assertEquals(3, feedbacks)
+        feedbacks = 0
         rule.onNodeWithTag("clipboard-filter:TEXT").performClick()
         assertEquals(1, feedbacks)
         rule.onNodeWithTag("clipboard-card:text:1").performClick()
