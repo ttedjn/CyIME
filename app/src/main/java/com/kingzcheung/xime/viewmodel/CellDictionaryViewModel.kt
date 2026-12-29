@@ -77,8 +77,14 @@ class CellDictionaryViewModel(application: Application) : AndroidViewModel(appli
         // 没写拼音的词按这台手机上的内置词库注音（1.16）；还没部署过词库时照旧跳过。
         val annotator = com.kingzcheung.xime.settings.PinyinAnnotation.fromRimeDir(
             com.kingzcheung.xime.settings.SchemaManager.getRimeDir(context))
+        val displayName = runCatching {
+            val column = android.provider.OpenableColumns.DISPLAY_NAME
+            context.contentResolver.query(uri, arrayOf(column), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(it.getColumnIndexOrThrow(column)) else null
+            }
+        }.getOrNull()
         val entry = requireNotNull(context.contentResolver.openInputStream(uri)) { "无法打开文件" }
-            .use { store.installFile(it, annotator) }
+            .use { store.installFile(it, annotator, displayName) }
         store.select(entry.id, true)
         val skipped = buildString {
             if (entry.annotated > 0) append("，其中 ${entry.annotated} 个没写拼音，按内置词库注上")

@@ -73,7 +73,7 @@ val prepareOfflineTranslateLibraries by tasks.registering {
             val pending = File(target.parentFile, "$name.download")
             try {
                 val urls = listOf("https://github.com/Cyletix/CyIME/releases/download/models/$name",
-                    "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/$name")
+                    "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/translate/$name")
                 val fetched = urls.any { url ->
                     runCatching { offlineTranslateDownload(url, pending, "offline translation library $abi") }.isSuccess &&
                         offlineTranslateSha256(pending) == hash
@@ -81,7 +81,9 @@ val prepareOfflineTranslateLibraries by tasks.registering {
                 if (!fetched) {
                     // Building from source without the prebuilt library: the APK is still usable, only offline
                     // translation reports itself unsupported on this ABI (GitHub #377). Release builds still need it.
-                    val release = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+                    // Only the throwaway package of the emulator check (scripts/p0_gate.py --emulator-substitute) goes without.
+                    val release = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) } &&
+                        providers.gradleProperty("cyime.emulatorCheck").orNull != "true"
                     check(!release) { "offline translation library $abi unavailable or SHA-256 mismatch: $name" }
                     logger.warn("offline translation library $abi unavailable ($name); building without offline translation for $abi")
                     return@forEach
@@ -111,9 +113,9 @@ val prepareJiancaiEngine by tasks.registering {
         val apk = File(temporaryDir, "upstream.apk")
         val engine = File(temporaryDir, "libcytranslate.so")
         offlineTranslateDownload(
-            "https://github.com/Cyletix/CyIME/releases/download/1.16.13/CyIME-1.16.13-arm64-v8a.apk",
-            apk, "CyIME 1.16.13 arm64-v8a")
-        check(offlineTranslateSha256(apk) == "af99426f96f5d467ba5ea06cd52ce0781200bdaaec512fe2030dc7c46632e695")
+            "https://github.com/Cyletix/CyIME/releases/download/1.16.14/CyIME-1.16.14-arm64-v8a.apk",
+            apk, "CyIME 1.16.14 arm64-v8a")
+        check(offlineTranslateSha256(apk) == "c097d54b6f4c5ce66775b0eb49d2cf6d8b672d935237e5fc6681332ae452bcd3")
         ZipFile(apk).use { zip ->
             zip.getInputStream(requireNotNull(zip.getEntry(jiancaiEngineEntry))).use { input ->
                 engine.outputStream().use { input.copyTo(it) }

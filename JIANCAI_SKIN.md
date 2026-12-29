@@ -1,6 +1,6 @@
 # 简彩丨深 Amk 皮肤移植说明（CyIME）
 
-本项目分支 `jiancai-skin` 基于上游 [Cyletix/CyIME](https://github.com/Cyletix/CyIME)（当前基线标签 `1.16.13`）移植百度输入法「简彩丨深 Amk (v220320a)」全套键盘皮肤，采用**独立皮肤模块 + 极简入口 Hook** 架构，便于长期用 `git merge` 跟进上游。
+本项目分支 `jiancai-skin` 基于上游 [Cyletix/CyIME](https://github.com/Cyletix/CyIME)（当前基线标签 `1.16.14`）移植百度输入法「简彩丨深 Amk (v220320a)」全套键盘皮肤，采用**独立皮肤模块 + 极简入口 Hook** 架构，便于长期用 `git merge` 跟进上游。
 
 ## 关键约定
 
@@ -34,10 +34,11 @@
   - `app/src/test/java/com/kingzcheung/xime/service/ImeHostDisplayHeightTest.kt`
   - `scripts/sync_upstream.ps1`、`.github/workflows/jiancai-sync-build.yml`
 
-## 上游文件修改清单（对照 `1.16.13`）
+## 上游文件修改清单（对照 `1.16.14`）
 
 | 文件 | 改动摘要 |
 | --- | --- |
+| `.gitattributes` | 内置词库强制 LF，确保 Windows 打包后的字节与 `store/dictionaries/index.json` 中的摘要一致 |
 | `app/build.gradle.kts` | `splits.abi` 仅打包 `arm64-v8a`（移除重复 `ndk.abiFilters`）；无 `keystore.properties` 时回落本机 `debug.keystore` 并注入 `SELF_SIGNER_SHA256`（开启 v1+v2） |
 | `app/src/main/AndroidManifest.xml` | 仅将默认 `<application>` (`icon`/`roundIcon`) 与 `IconOriginal` 改为 `@mipmap/jiancai_launcher` |
 | `app/src/main/java/com/kingzcheung/xime/security/InstallIntegrity.kt` | 信任构建注入的 `SELF_SIGNER_SHA256` 自签名包 |
@@ -67,8 +68,18 @@
 | `app/src/main/java/com/kingzcheung/xime/service/ImeWindowInsets.kt` | 新增 `resolveHostDisplayHeightPx()`，横屏过滤残留竖屏长边同时保留 DeX 外接屏兼容 |
 | `app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt` | 全屏剪贴板显示与触摸范围；窗口显示、隐藏、重建与销毁时管理简彩回弹补偿；新增 `plainClipboardTextForPaste()`；在 `loadDarkModePreference()`、Compose 根节点与窗口刷新 3 处统一调用 `resolveHostDisplayHeightPx()` 修复横屏首开悬浮键盘偏大 |
 | `app/src/test/java/com/kingzcheung/xime/service/EditorPasteTest.kt` | 新增 2 项测试覆盖包名缓存直粘与图片/空剪贴板回落 |
-| `app/src/main/java/com/kingzcheung/xime/settings/CellDictionaryStore.kt`、`viewmodel/CellDictionaryViewModel.kt`、`ui/settings/CellDictionarySettingsScreen.kt` | 本地词库置顶并可重命名，按 ID 保存名称，保留启用状态。精确合计拼音、英文、笔画，性能估算仅用拼音条数 |
+| `app/src/main/java/com/kingzcheung/xime/settings/CellDictionaryStore.kt`、`viewmodel/CellDictionaryViewModel.kt`、`ui/settings/CellDictionarySettingsScreen.kt` | 本地词库置顶并可重命名，按 ID 保存名称，保留启用状态。精确合计拼音、英文、笔画和混合词，性能估算仅用拼音条数 |
 | `app/src/test/java/com/kingzcheung/xime/settings/CellDictionaryTest.kt` | 校验重命名、重新导入、状态及分类计数，内置词表测试兼容 CRLF |
+| `app/src/main/java/com/kingzcheung/xime/ui/menubar/QuickPhraseBoardView.kt` | 常用语共用剪贴板配色和全屏浏览，长按或更多菜单可查看单条全文 |
+| `app/src/main/java/com/kingzcheung/xime/settings/BackupManager.kt`、`app/src/test/java/com/kingzcheung/xime/settings/BackupManagerTest.kt` | ZIP 与 WebDAV 备份恢复包含 `jiancai_reader_size`，保留上游笔画与混合词表备份 |
+| `app/src/test/java/com/kingzcheung/xime/ui/render/QuickPhraseBoardRenderTest.kt` | 测试常用语雾蓝灰面板、全屏开关、单条阅读和返回 |
+
+## 1.16.14 合并核验
+
+- 上游提交 `bd4631c52`。固定模式普通剪贴板沿用上游预留拖动高度，全屏时改用简彩覆盖方案。保留小米竖屏回弹补偿、手写防误触、彩色工具栏与上游语音就绪图标。
+- 常用语从工具栏进入，用户自行决定是否从「我的短语」导入。无需自动迁移或清理原短语。
+- 新导入文本词库优先使用文件名，重复导入保留已有名称。精确合计拼音、英文、笔画和中英混合词条，拼音性能估算仍只看拼音。已安装词库可从更多菜单查看各类条数、搜索词条或拼音，最多显示 50 条。
+- 核对官方 APK 签名与摘要后更新下载地址。1.16.14 和 1.16.13 的 arm64 翻译库 SHA-256 相同。严禁提交个人备份、测试词表或安装包。
 
 ## 键盘弹出回弹实测
 
@@ -88,7 +99,7 @@
    Push-Location Y:\CyIME
    ```
    构建结束务必执行 `Pop-Location; subst Y: /D`。
-2. **跳过上游多架构翻译库任务**：所有 Gradle 命令均附带 `-x prepareOfflineTranslateLibraries`。该任务负责引擎库，语言模型由用户在应用内下载。独立任务 `prepareJiancaiEngine` 随 `preReleaseBuild` 运行，优先复用 `app/build/generated/translate-jniLibs/arm64-v8a/libcytranslate.so`。缺失或校验不符时，从上游 1.16.13 官方 arm64 APK 提取，校验 APK 及其中已剥离符号的库的 SHA-256。更新基线时同步核对上游签名、发布摘要、JNI 接口和库摘要。禁止提交 APK、运行库或个人词库。
+2. **跳过上游多架构翻译库任务**：所有 Gradle 命令均附带 `-x prepareOfflineTranslateLibraries`。该任务负责引擎库，语言模型由用户在应用内下载。独立任务 `prepareJiancaiEngine` 随 `preReleaseBuild` 运行，优先复用 `app/build/generated/translate-jniLibs/arm64-v8a/libcytranslate.so`。缺失或校验不符时，从上游 1.16.14 官方 arm64 APK 提取，校验 APK 及其中已剥离符号的库的 SHA-256。更新基线时同步核对上游签名、发布摘要、JNI 接口和库摘要。禁止提交 APK、运行库或个人词库。
 3. **测试与打包分开执行**（勿将 `--tests` 与 `:app:assembleRelease` 混在同一条命令）：
    ```powershell
    .\gradlew.bat :app:testDebugUnitTest --tests "com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreferencesAndBridgeTest" -x prepareOfflineTranslateLibraries --no-daemon
@@ -104,5 +115,5 @@
 
 ## 跟随上游更新
 
-- **本地同步**：执行 `.\scripts\sync_upstream.ps1`（使用 `git merge --no-edit` 策略，冲突仅限上表极少数 Hook 行）。若上游升级 `librime` 补丁，先在 `app/src/main/jni/librime` 内确认旧补丁并 `git checkout -- .` 后再构建。
-- **GitHub Actions**：`.github/workflows/jiancai-sync-build.yml` 已关闭定时触发与无用 Debug 打包，push 仅跑核心单测；手动 `workflow_dispatch` 可按需勾选 `sync_upstream` / `build_release`（输出 `arm64-v8a` Release APK）。
+- **本地同步**：执行 `.\scripts\sync_upstream.ps1`（使用 `git merge --no-edit` 策略，冲突仅限上表极少数 Hook 行）。遇到旧版源码补丁时先备份本地差异，在临时副本确认与旧补丁完全一致再逆向撤销旧补丁，按新版本重建。`patches/cyime-librime.patch` 与 `RimeDictionary.patch` 如内容相同只应用一次。
+- **GitHub Actions**：`.github/workflows/jiancai-sync-build.yml` 使用 Java 21，push 仅跑核心及简彩回归测试。手动 `build_release` 或 `sync_upstream` 才构建和校验 arm64 Release，后者在临时分支合并，全部验证通过再推送。

@@ -20,6 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import com.kingzcheung.xime.settings.CellDictionaryManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -95,6 +101,7 @@ fun CellDictionarySettingsPanel(
     var confirmLarge by remember { mutableStateOf(false) }
     var showExport by rememberSaveable { mutableStateOf(false) }
     var showGuide by rememberSaveable { mutableStateOf(false) }
+    var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
     var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
     var draft by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
@@ -183,6 +190,7 @@ fun CellDictionarySettingsPanel(
                             cost = share(item.id, item.installed?.count ?: item.offer?.entryCount ?: 0),
                             onSelect = { onSelect(item.id, it) }, onDownload = { item.offer?.let(onDownload) },
                             onSource = item.sourceUrl.takeIf { it.isNotBlank() }?.let { url -> { onSource(url) } },
+                            onDetails = { detailsId = item.id },
                             onRename = if (item.id.startsWith("local_")) ({
                                 draft = ""
                                 renamingId = item.id
@@ -225,6 +233,7 @@ fun CellDictionarySettingsPanel(
             }
         }
     }
+    detailsId?.let { installed[it] }?.let { entry -> DictionaryDetails(entry) { detailsId = null } }
     renamingId?.let { installed[it] }?.let { entry ->
         val name = draft.trim()
         val duplicate = installed.values.any { it.id != entry.id && it.name.equals(name, ignoreCase = true) }
@@ -263,6 +272,47 @@ fun CellDictionarySettingsPanel(
     }
 }
 
+@Composable
+private fun DictionaryDetails(entry: InstalledCellDictionary, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    val term = query.trim()
+    var result by remember(term, entry) { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(term, entry) {
+        if (term.isEmpty()) return@LaunchedEffect
+        delay(200)
+        result = try {
+            withContext(Dispatchers.IO) {
+                CellDictionaryManager.store(context).findWords(entry.id, term) { ensureActive() }
+            }
+        } catch (_: java.io.IOException) {
+            listOf("词库读取失败，请重试")
+        }
+    }
+    AlertDialog(onDismissRequest = onClose, title = { Text(entry.name) }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("共 ${exactWords(entry.totalEntries)}")
+            Text("拼音 ${entry.count} · 英文 ${entry.english} · 混合 ${entry.mixed} · 笔画 ${entry.stroke}",
+                style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+                label = { Text("搜索词条或拼音") })
+            if (term.isNotEmpty()) {
+                val matches = result
+                when {
+                    matches == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    matches.isEmpty() -> Text("本词库没有匹配的词条")
+                    else -> {
+                        if (matches.size == 50) Text("最多显示 50 条，精确匹配优先")
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                            items(matches.size) { i -> Text(matches[i], Modifier.padding(vertical = 4.dp)) }
+                        }
+                    }
+                }
+            }
+        }
+    }, confirmButton = { TextButton(onClick = onClose) { Text("关闭") } })
+}
+
 private const val MY_IMPORTS = "我导入的"
 
 private data class DictionaryItem(
@@ -290,6 +340,7 @@ private fun DictionaryRow(
     item: DictionaryItem, selected: Boolean, applied: Boolean, busy: Boolean,
     /** 这个词库让打字最多慢多少（[CellDictionaryCost.share]），单个词库就超出正常时这一行也变色。 */
     cost: Double,
+    onDetails: () -> Unit,
     onRename: (() -> Unit)?,
     onSelect: (Boolean) -> Unit, onDownload: () -> Unit, onSource: (() -> Unit)?, onRemove: (() -> Unit)?,
 ) {
@@ -315,6 +366,8 @@ private fun DictionaryRow(
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (onSource != null) DropdownMenuItem(text = { Text("查看来源") }, onClick = { menu = false; onSource() })
                 if (installed != null) {
+                    DropdownMenuItem(text = { Text("词库详情与查词") }, enabled = !busy,
+                        onClick = { menu = false; onDetails() })
                     if (onRename != null) DropdownMenuItem(text = { Text("重命名") }, enabled = !busy,
                         onClick = { menu = false; onRename() })
                     val label = when {

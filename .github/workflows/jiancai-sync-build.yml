@@ -39,20 +39,21 @@ jobs:
             git remote add upstream https://github.com/Cyletix/CyIME.git
           fi
           git fetch upstream main
+          git switch -c verify-jiancai-sync
           if git merge --no-edit upstream/main; then
             echo "Merge from upstream/main succeeded."
-            git push origin HEAD:jiancai-skin
+            git submodule update --init --recursive
           else
             git merge --abort
             echo "::error::Automatic merge hit a conflict with upstream/main. Please resolve locally using scripts/sync_upstream.ps1 and check JIANCAI_SKIN.md."
             exit 1
           fi
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
           cache: 'gradle'
 
       - name: Setup Android SDK
@@ -81,8 +82,11 @@ jobs:
           restore-keys: |
             native-${{ runner.os }}-
 
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
       - name: Download native deps (ONNX Runtime)
-        run: ./gradlew downloadOnnx --no-daemon
+        run: ./gradlew downloadOnnx -x prepareOfflineTranslateLibraries --no-daemon
 
       - name: Cache CMake build
         uses: actions/cache@v6
@@ -95,11 +99,8 @@ jobs:
           restore-keys: |
             cmake-${{ runner.os }}-
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
       - name: Ensure debug keystore exists for self-signed Release verification
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_release }}
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.build_release || inputs.sync_upstream) }}
         run: |
           if [ ! -f "$HOME/.android/debug.keystore" ]; then
             mkdir -p "$HOME/.android"
@@ -116,6 +117,14 @@ jobs:
           :app:testDebugUnitTest
           -x prepareOfflineTranslateLibraries
           --tests "com.kingzcheung.xime.ui.skin.jiancai.*"
+          --tests "com.kingzcheung.xime.settings.CellDictionaryTest"
+          --tests "com.kingzcheung.xime.settings.BackupManagerTest"
+          --tests "com.kingzcheung.xime.phrases.QuickPhraseStoreTest"
+          --tests "com.kingzcheung.xime.service.ImeHostDisplayHeightTest"
+          --tests "com.kingzcheung.xime.ui.keyboard.ClipboardPanelExpansionTest"
+          --tests "com.kingzcheung.xime.ui.menubar.ClipboardFeedbackTest"
+          --tests "com.kingzcheung.xime.ui.render.QuickPhraseBoardRenderTest"
+          --tests "com.kingzcheung.xime.translate.OfflineTranslationTest"
           --tests "com.kingzcheung.xime.settings.SettingsRoundTripTest"
           --tests "com.kingzcheung.xime.model.SetupMoreSyncTest"
           --tests "com.kingzcheung.xime.viewmodel.KeyboardShiftStateTest"
@@ -125,13 +134,29 @@ jobs:
           --no-daemon
 
       - name: Build Release APK (arm64-v8a, R8 Optimized)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_release }}
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.build_release || inputs.sync_upstream) }}
         run: ./gradlew :app:assembleRelease -x prepareOfflineTranslateLibraries --no-daemon
 
+      - name: Verify arm64 APK signature and architecture
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.build_release || inputs.sync_upstream) }}
+        run: |
+          set -euo pipefail
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          apks=(app/build/outputs/apk/release/*.apk)
+          test "${#apks[@]}" = 1
+          "$sdk/apksigner" verify --verbose --print-certs --min-sdk-version 21 "${apks[0]}" | tee "$RUNNER_TEMP/signature.txt"
+          grep -Fq "Verified using v1 scheme (JAR signing): true" "$RUNNER_TEMP/signature.txt"
+          grep -Fq "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/signature.txt"
+          "$sdk/aapt" dump badging "${apks[0]}" | grep -Fx "native-code: 'arm64-v8a'"
+
       - name: Upload Jiancai Skin Release APK
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_release }}
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.build_release || inputs.sync_upstream) }}
         uses: actions/upload-artifact@v7
         with:
           name: cyime-jiancai-release-apks
           path: app/build/outputs/apk/release/*.apk
           retention-days: 14
+
+      - name: Push verified upstream merge
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.sync_upstream }}
+        run: git push origin HEAD:jiancai-skin
