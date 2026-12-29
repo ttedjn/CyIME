@@ -166,8 +166,8 @@ internal fun JiancaiBaiduPanel(
             JiancaiKeyCap(
                 modifier = Modifier.weight(1f),
                 centerLabel = "返回",
-                centerIconName = "esc_green",
-                centerIconHeight = 16.dp,
+                centerIconName = JiancaiTokens.EscIcon,
+                centerIconHeight = JiancaiTokens.EscIconHeight,
                 isSpecialKey = true,
                 onTap = onClose,
                 onPress = { bridge.pressSound("esc") },

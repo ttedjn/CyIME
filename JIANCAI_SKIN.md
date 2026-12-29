@@ -19,13 +19,14 @@
   - `JiancaiClipboard.kt`：简彩剪贴板局部配色，雾蓝灰（默认）、暖灰、跟随原版。设置与搜索接入 `jiancai_clipboard_theme` 和独立图片斜纹开关 `jiancai_clipboard_hatch`（默认开启）。关闭简彩后恢复原版显示。
   - `JiancaiShowMotion.kt`：小米 Android 11+ 竖屏固定键盘弹出回弹补偿，识别到 HyperOS 4 时默认开启。独立开关 `jiancai_show_rebound`，按实际绘制时间补偿弹出末段。尝试将不透明窗口底边下移，按实测越界量抵消卡片位移。日志 JiancaiShow 记录绘制幅度和实际/请求越界量。
   - `JiancaiSettingsSearch.kt`：按皮肤状态生成设置搜索索引，隐藏的原生外观项定位到简彩总开关，桌面图标独立可用。
-  - `JiancaiTheme.kt`：色值令牌、字体/图标缓存（`fontLock` + O(1) `QWERTY_INDEX_MAP`）、`JiancaiKeyCallbackHolder`、原生 `ViewOverlay` 气泡（仅大写 `A–Z` 走位图、缓存原点坐标）、`graphicsLayer()` 单键重绘隔离
+  - `JiancaiTheme.kt`：字体与图标缓存、`JiancaiKeyCallbackHolder`、原生 `ViewOverlay` 气泡和 `graphicsLayer()` 单键重绘隔离。26 键、数字、符号、编辑及展开候选五处 Esc 共用 `esc_green` 和 17 dp 图标高度。
+  - `JiancaiKeyType.kt`：26 键与气泡共用系统中等字重字形。按键通过 `drawWithCache` 缓存画笔和基线，按实际键面宽高限制字号，按压时在绘制阶段切色。保留旧字母图集资产，不再解码或切图。
   - `JiancaiActionExecutor.kt`：百度 `F1~F84` / `Z+*` 动作桥接与长按语音会话控制
   - `JiancaiSpaceAndDelete.kt`：空格（光标拖动、上滑 `0`/切换、长按语音、上滑切应用防误触 `shouldTapSpaceOnRelease`）、退格（连删、左滑清空、上滑全选），均带 `graphicsLayer()` 隔离
   - `JiancaiCandidateBar.kt`：双态 `JiancaiPreeditPopup`（常规打字为 `28.dp` 紧凑圆角小签 + 铅笔图标，点击编辑展开为百度风格 `40.dp` 全宽深色条 + `CaretPinyinTextView` 竖线光标 + `<`/`>` 光标微调按钮）；横向候选栏去协程抖动与去逐项 `clip`/ripple 分配，接入长按候选词回调（仅组词候选）
   - `JiancaiExpandedCandidatesPanel.kt`：展开候选词网格面板
   - `JiancaiVoiceOverlay.kt`：`withFrameNanos` 驱动的 60/90/120Hz 声波浮层（待机呼吸、涟漪扩散、平滑取消过渡，零逐帧重组）
-  - `JiancaiQwertyLayout.kt`：26 键（英文 `ShiftMode.OFF` 时切换小写字母显示，Shift/Caps 或中文恢复原版大写图集）
+  - `JiancaiQwertyLayout.kt`：26 键（英文 `ShiftMode.OFF` 时切换小写字母显示，Shift/Caps 或中文显示大写字母）
   - `JiancaiT9Layout.kt`：9 键（音节列表改用轻量 `Column + verticalScroll`，`@Immutable JiancaiT9DigitKey` 缓存回调，空格下沉 `candidateState` 读取，接入自定义侧栏）
   - `JiancaiNumberLayout.kt` / `JiancaiStrokeLayout.kt`：接入 `SideSymbolTarget.NUMBER` / `STROKE` 自定义侧栏（未自定义保留简彩默认，长短语单行省略并完整上屏）
   - `JiancaiSymbolLayout.kt` / `JiancaiBaiduPanel.kt` / `JiancaiKeyboardHost.kt`：符号网格、快捷编辑 + 小数字复合面板与布局调度宿主（假名/注音/合并 14 键/全屏手写回落原生）

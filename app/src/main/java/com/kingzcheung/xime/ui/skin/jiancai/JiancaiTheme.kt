@@ -1,7 +1,6 @@
 package com.kingzcheung.xime.ui.skin.jiancai
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.ColorFilter
@@ -45,7 +44,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -86,7 +84,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 /**
- * 简彩丨深 Amk v220320a 视觉规范、异步资源预加载、百度原版字母图集与零重组按键容器。
+ * 简彩丨深 Amk v220320a 视觉规范、异步资源预加载、矢量字母与零重组按键容器。
  */
 internal object JiancaiTokens {
     val WindowBg = Color(0xFF090909)
@@ -113,6 +111,8 @@ internal object JiancaiTokens {
     val CandidateNormal = Color(0xFFD2D2D2)
     val CandidateHighlightPink = Color(0xFFFF718A)
     val EscGreen = Color(0xFF4DB87A)
+    const val EscIcon = "esc_green"
+    val EscIconHeight = 17.dp
     val SplitOrange = Color(0xFFE89B48)
 
     const val SWIPE_VERTICAL_DP = 30f
@@ -123,9 +123,6 @@ internal object JiancaiTokens {
 }
 
 internal object JiancaiAssets {
-    private const val QWERTY_ORDER = "QWERTYUIOPASDFGHJKLZXCVBNM"
-    private const val TILE_COUNT = 26
-
     private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
     private val preloaded = AtomicBoolean(false)
 
@@ -135,26 +132,11 @@ internal object JiancaiAssets {
     @Volatile
     private var cachedFont: FontFamily? = null
 
-    @Volatile
-    private var normalTiles: Array<ImageBitmap?>? = null
-
-    @Volatile
-    private var pressedTiles: Array<ImageBitmap?>? = null
-
-    @Volatile
-    private var pressedBitmaps: Array<Bitmap?>? = null
-
-    private val tileLock = Any()
     private val fontLock = Any()
-    private val QWERTY_INDEX_MAP = IntArray(26) { -1 }.apply {
-        for (i in QWERTY_ORDER.indices) {
-            this[QWERTY_ORDER[i] - 'A'] = i
-        }
-    }
 
     private val PRELOAD_ICON_NAMES = listOf(
         "arrow_down", "arrow_up", "backspace", "clear_x", "enter_26", "enter_num",
-        "enter_send", "esc_green", "lang_ch", "lang_en", "lock_closed", "lock_open",
+        "enter_send", JiancaiTokens.EscIcon, "lang_ch", "lang_en", "lock_closed", "lock_open",
         "num_123", "punct_bang", "punct_comma", "punct_dot", "punct_qmark",
         "shift_caps", "shift_lower", "shift_single", "space_cn", "space_en",
         "stroke_1", "stroke_2", "stroke_3", "stroke_4", "stroke_5", "sym_code",
@@ -167,7 +149,6 @@ internal object JiancaiAssets {
         withContext(Dispatchers.IO) {
             typeface(appContext)
             fontFamily(appContext)
-            ensureLetterTiles(appContext)
             for (name in PRELOAD_ICON_NAMES) {
                 icon(appContext, name)
             }
@@ -208,58 +189,6 @@ internal object JiancaiAssets {
         return bmp
     }
 
-    private fun letterIndex(ch: Char): Int {
-        val up = if (ch in 'a'..'z') ch - 32 else ch
-        return if (up in 'A'..'Z') QWERTY_INDEX_MAP[up - 'A'] else -1
-    }
-
-    private fun ensureLetterTiles(context: Context) {
-        if (normalTiles != null && pressedTiles != null && pressedBitmaps != null) return
-        synchronized(tileLock) {
-            if (normalTiles == null) {
-                normalTiles = sliceSheet(context, "skins/jiancai/en26d_n.png")?.second
-            }
-            if (pressedTiles == null || pressedBitmaps == null) {
-                val sliced = sliceSheet(context, "skins/jiancai/en26dd_n.png")
-                if (sliced != null) {
-                    pressedBitmaps = sliced.first
-                    pressedTiles = sliced.second
-                }
-            }
-        }
-    }
-
-    private fun sliceSheet(context: Context, assetPath: String): Pair<Array<Bitmap?>, Array<ImageBitmap?>>? {
-        val sheet = runCatching {
-            context.assets.open(assetPath).use { BitmapFactory.decodeStream(it) }
-        }.getOrNull() ?: return null
-        val tileW = (sheet.width / TILE_COUNT).coerceAtLeast(1)
-        val tileH = sheet.height.coerceAtLeast(1)
-        val bitmaps = arrayOfNulls<Bitmap>(TILE_COUNT)
-        val images = arrayOfNulls<ImageBitmap>(TILE_COUNT)
-        for (i in 0 until TILE_COUNT) {
-            val crop = Bitmap.createBitmap(sheet, i * tileW, 0, tileW, tileH)
-            bitmaps[i] = crop
-            images[i] = crop.asImageBitmap()
-        }
-        sheet.recycle()
-        return bitmaps to images
-    }
-
-    fun letterTile(context: Context, letter: Char, pressed: Boolean): ImageBitmap? {
-        val idx = letterIndex(letter)
-        if (idx !in 0 until TILE_COUNT) return null
-        ensureLetterTiles(context)
-        val table = if (pressed) pressedTiles else normalTiles
-        return table?.getOrNull(idx)
-    }
-
-    fun letterPressedBitmap(context: Context, letter: Char): Bitmap? {
-        val idx = letterIndex(letter)
-        if (idx !in 0 until TILE_COUNT) return null
-        ensureLetterTiles(context)
-        return pressedBitmaps?.getOrNull(idx)
-    }
 }
 
 @Composable
@@ -314,9 +243,8 @@ internal class JiancaiSharedPreviewController {
 
     private var lastShownOwner: Rect? = null
     private var lastShownLabel: String? = null
-    private var lastShownIsLetterTile: Boolean = false
 
-    fun update(state: SwipeState, bounds: Rect, enablePressBubble: Boolean, context: Context) {
+    fun update(state: SwipeState, bounds: Rect, enablePressBubble: Boolean) {
         val hasMenu = state.isLongPress && state.longPressItems.isNotEmpty()
         if (hasMenu) {
             bubbleDrawable?.hide()
@@ -333,19 +261,11 @@ internal class JiancaiSharedPreviewController {
         val hasPress = enablePressBubble && state.isPressed && !state.pressedText.isNullOrEmpty()
         if (hasSwipe || hasPress) {
             val label = if (hasSwipe) state.swipeText.orEmpty() else state.pressedText.orEmpty()
-            val isLetterTile = !hasSwipe && label.length == 1 && label[0] in 'A'..'Z'
-            if (lastShownOwner == bounds && lastShownLabel == label && lastShownIsLetterTile == isLetterTile) {
-                return
-            }
+            if (lastShownOwner == bounds && lastShownLabel == label) return
             lastShownOwner = bounds
             lastShownLabel = label
-            lastShownIsLetterTile = isLetterTile
-            val letterTile = if (isLetterTile) {
-                JiancaiAssets.letterPressedBitmap(context, label[0])
-            } else null
             bubbleDrawable?.show(
                 label = label,
-                letterBitmap = letterTile,
                 keyBounds = bounds,
                 containerBounds = containerBounds,
             )
@@ -403,7 +323,6 @@ internal class JiancaiPressBubbleDrawable(
     private val shadowYOffsetPx = 2f * density
     private val boundsF = RectF()
     private val shadowBoundsF = RectF()
-    private val dstRectF = RectF()
 
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0x88000000.toInt()
@@ -414,7 +333,6 @@ internal class JiancaiPressBubbleDrawable(
         strokeWidth = 1f * density
         color = 0x2EFFFFFF.toInt()
     }
-    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFAFAFA.toInt()
         textSize = android.util.TypedValue.applyDimension(
@@ -425,10 +343,15 @@ internal class JiancaiPressBubbleDrawable(
         textAlign = Paint.Align.CENTER
         this.typeface = Typeface.create(typeface, Typeface.NORMAL)
     }
+    private val letterPaint = Paint(textPaint).apply {
+        this.typeface = JiancaiKeyType.letters
+        textSize = 25f * density
+    }
+    private val letterOffset = -(letterPaint.ascent() + letterPaint.descent()) / 2
+    private val textOffset = -(textPaint.ascent() + textPaint.descent()) / 2
 
     private var showing = false
     private var label: String = ""
-    private var letterBitmap: Bitmap? = null
     private var lastKeyBounds: Rect = Rect.Zero
     private var lastContainerBounds: Rect = Rect.Zero
     private var cachedOriginX = 0f
@@ -443,12 +366,12 @@ internal class JiancaiPressBubbleDrawable(
         originDirty = true
     }
 
-    fun show(label: String, letterBitmap: Bitmap?, keyBounds: Rect, containerBounds: Rect) {
+    fun show(label: String, keyBounds: Rect, containerBounds: Rect) {
         if (label.isEmpty() || keyBounds == Rect.Zero) {
             hideIfOwner(keyBounds)
             return
         }
-        if (showing && this.label == label && this.letterBitmap === letterBitmap &&
+        if (showing && this.label == label &&
             lastKeyBounds == keyBounds && lastContainerBounds == containerBounds
         ) {
             return
@@ -472,7 +395,6 @@ internal class JiancaiPressBubbleDrawable(
         boundsF.set(left, top, left + boxW, top + bubbleHeightPx)
         shadowBoundsF.set(left, top + shadowYOffsetPx, left + boxW, top + bubbleHeightPx + shadowYOffsetPx)
         this.label = label
-        this.letterBitmap = letterBitmap
         this.lastKeyBounds = keyBounds
         this.lastContainerBounds = containerBounds
         showing = true
@@ -495,7 +417,6 @@ internal class JiancaiPressBubbleDrawable(
         if (!showing) return
         showing = false
         label = ""
-        letterBitmap = null
         lastKeyBounds = Rect.Zero
         invalidateSelf()
     }
@@ -534,31 +455,21 @@ internal class JiancaiPressBubbleDrawable(
         canvas.drawRoundRect(boundsF, cornerPx, cornerPx, fillPaint)
         canvas.drawRoundRect(boundsF, cornerPx, cornerPx, borderPaint)
 
-        val bmp = letterBitmap
-        if (bmp != null && !bmp.isRecycled) {
-            val targetH = bubbleHeightPx * 0.72f
-            val targetW = targetH * (bmp.width.toFloat() / bmp.height.coerceAtLeast(1))
-            val cx = boundsF.centerX()
-            val cy = boundsF.centerY()
-            dstRectF.set(cx - targetW * 0.5f, cy - targetH * 0.5f, cx + targetW * 0.5f, cy + targetH * 0.5f)
-            canvas.drawBitmap(bmp, null, dstRectF, bitmapPaint)
-        } else if (label.isNotEmpty()) {
-            val fm = textPaint.fontMetrics
-            val baseline = boundsF.centerY() - (fm.ascent + fm.descent) * 0.5f
-            canvas.drawText(label, boundsF.centerX(), baseline, textPaint)
-        }
+        val letter = label.singleOrNull()?.let { it in 'a'..'z' || it in 'A'..'Z' } == true
+        canvas.drawText(label, boundsF.centerX(), boundsF.centerY() + if (letter) letterOffset else textOffset,
+            if (letter) letterPaint else textPaint)
     }
 
     override fun setAlpha(alpha: Int) {
         fillPaint.alpha = alpha
         textPaint.alpha = alpha
-        bitmapPaint.alpha = alpha
+        letterPaint.alpha = alpha
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
         fillPaint.colorFilter = colorFilter
         textPaint.colorFilter = colorFilter
-        bitmapPaint.colorFilter = colorFilter
+        letterPaint.colorFilter = colorFilter
     }
 
     @Deprecated("Deprecated in Java")
@@ -675,7 +586,7 @@ internal fun JiancaiSharedPreviewOverlay(
 
 /**
  * 简彩标准键帽容器：
- * - 支持百度原版字母图集（en26d_n / en26dd_n）在 drawBehind 绘制阶段随按压状态无缝切换，零重组且100%还原原皮肤字体与字号比例；
+ * - 26 键主字与上下角标共用按键的绘制层，按下时仅切换颜色。
  * - 使用 Box 叠放角标与居中主字母，横屏矮键盘下字母居中不裁切；
  * - Bounds 使用非 State 容器记录，杜绝布局后二次重组。
  */
@@ -683,8 +594,7 @@ internal fun JiancaiSharedPreviewOverlay(
 internal fun JiancaiKeyCap(
     modifier: Modifier = Modifier,
     centerLabel: String = "",
-    letterTileChar: Char? = null,
-    letterTileHeight: Dp = 30.dp,
+    qwertyLetter: Boolean = false,
     centerIconName: String? = null,
     centerIconHeight: Dp = 20.dp,
     centerTextColor: Color = JiancaiTokens.TextPrimary,
@@ -723,17 +633,9 @@ internal fun JiancaiKeyCap(
     longPressTimeoutMillis: Long? = null,
     showHints: Boolean = true,
 ) {
-    val context = LocalContext.current
     val view = LocalView.current
     val sharedPreview = LocalJiancaiPreview.current
-    val fontFamily = rememberJiancaiFont()
     val iconBitmap = rememberJiancaiIcon(centerIconName)
-    val normalTile = remember(letterTileChar) {
-        letterTileChar?.let { JiancaiAssets.letterTile(context, it, pressed = false) }
-    }
-    val pressedTile = remember(letterTileChar) {
-        letterTileChar?.let { JiancaiAssets.letterTile(context, it, pressed = true) }
-    }
     val density = LocalDensity.current
 
     val ownPressedState = remember { mutableStateOf(false) }
@@ -789,14 +691,13 @@ internal fun JiancaiKeyCap(
             Unit
         }
     }
-    val stablePreview = remember(callbackHolder, boundsHolder, context) {
+    val stablePreview = remember(callbackHolder, boundsHolder) {
         { st: SwipeState ->
             val bounds = boundsHolder.rect
             callbackHolder.sharedPreview?.update(
                 st,
                 bounds,
                 enablePressBubble = callbackHolder.showPressBubble,
-                context = context,
             )
             callbackHolder.onPreviewBubble?.invoke(st, bounds)
             Unit
@@ -895,7 +796,6 @@ internal fun JiancaiKeyCap(
 
     val cornerPx = with(density) { cornerRadius.toPx() }
     val shadowOffsetPx = with(density) { 1.5.dp.toPx() }
-    val tileHeightPx = with(density) { letterTileHeight.toPx() }
     val baseBrush = if (isSpecialKey) JiancaiTokens.SpecialKeyBrush else JiancaiTokens.NormalKeyBrush
     val clipShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
@@ -921,23 +821,14 @@ internal fun JiancaiKeyCap(
                     size = size,
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
                 )
-                val tile = if (active) (pressedTile ?: normalTile) else normalTile
-                if (tile != null) {
-                    val dstH = tileHeightPx.roundToInt().coerceIn(1, size.height.roundToInt().coerceAtLeast(1))
-                    val dstW = (dstH * (tile.width.toFloat() / tile.height.coerceAtLeast(1))).roundToInt().coerceAtLeast(1)
-                    val dstX = ((size.width - dstW) * 0.5f).roundToInt()
-                    val dstY = ((size.height - dstH) * 0.5f).roundToInt()
-                    drawImage(
-                        image = tile,
-                        dstOffset = IntOffset(dstX, dstY),
-                        dstSize = IntSize(dstW, dstH),
-                        filterQuality = FilterQuality.Medium,
-                    )
-                }
             }
-            .clip(clipShape),
+            .then(if (qwertyLetter) Modifier.jiancaiLetter(
+                centerLabel, topHint.takeIf { showHints }, bottomHint.takeIf { showHints }, ownPressedState,
+            ) else Modifier.clip(clipShape)),
         contentAlignment = Alignment.Center,
     ) {
+        if (qwertyLetter) return@Box
+        val fontFamily = if (centerLabel.length == 1 && centerLabel[0] in '0'..'9') FontFamily.SansSerif else rememberJiancaiFont()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -957,30 +848,28 @@ internal fun JiancaiKeyCap(
                 )
             }
 
-            if (normalTile == null) {
-                Box(
-                    modifier = Modifier.align(Alignment.Center),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (iconBitmap != null) {
-                        Image(
-                            bitmap = iconBitmap,
-                            contentDescription = centerLabel.ifEmpty { centerIconName },
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.height(centerIconHeight),
-                        )
-                    } else if (centerLabel.isNotEmpty()) {
-                        Text(
-                            text = centerLabel,
-                            color = if (isHighlighted) JiancaiTokens.TextPressed else centerTextColor,
-                            fontSize = centerFontSize,
-                            fontWeight = centerFontWeight,
-                            fontFamily = fontFamily,
-                            maxLines = 1,
-                            overflow = TextOverflow.Visible,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+            Box(
+                modifier = Modifier.align(Alignment.Center),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (iconBitmap != null) {
+                    Image(
+                        bitmap = iconBitmap,
+                        contentDescription = centerLabel.ifEmpty { centerIconName },
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.height(centerIconHeight),
+                    )
+                } else if (centerLabel.isNotEmpty()) {
+                    Text(
+                        text = centerLabel,
+                        color = if (isHighlighted) JiancaiTokens.TextPressed else centerTextColor,
+                        fontSize = centerFontSize,
+                        fontWeight = centerFontWeight,
+                        fontFamily = fontFamily,
+                        maxLines = 1,
+                        overflow = TextOverflow.Visible,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
 

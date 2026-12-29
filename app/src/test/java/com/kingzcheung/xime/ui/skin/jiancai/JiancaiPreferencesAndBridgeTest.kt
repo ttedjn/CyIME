@@ -19,6 +19,18 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class JiancaiPreferencesAndBridgeTest {
+    @Test fun keyTypeFitsNormalCompactAndNarrowKeys() {
+        assertEquals(22f, JiancaiKeyType.letterPx(22f, 37f, 59f, true), 0.01f)
+        assertEquals(10.5f, JiancaiKeyType.hintPx(10.5f, 37f, 59f), 0.01f)
+        for (w in listOf(12f, 24f, 37f)) for (h in listOf(23f, 37f, 59f)) {
+            val main = JiancaiKeyType.letterPx(44f, w, h, true)
+            val small = JiancaiKeyType.hintPx(21f, w, h)
+            assertTrue(main < w && small * 2 < w)
+            assertTrue(main + small * 2 <= h * 0.81f)
+            assertTrue(JiancaiKeyType.letterPx(44f, w, h, false) >= main)
+        }
+    }
+
     private lateinit var context: Context
 
     @Test

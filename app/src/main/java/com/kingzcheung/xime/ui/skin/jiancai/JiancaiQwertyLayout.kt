@@ -15,8 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -89,9 +87,8 @@ private val ROW3_SPECS = listOf(
 
 /**
  * 简彩 26 键布局（严格对照 port/def_26.ini & port/en_26.ini）：
- * - 26 个字母键使用百度皮肤原版 `en26d_n` / `en26dd_n` 图集与 `84/140=0.60` 高度比例；
- * - 将 `candidateState` 与 `shiftMode` 的状态读取下沉到左侧 Esc/Shift 与底栏左下角两个微组件，
- *   确保开始打字、选词、切大小写时其余 28 个键零重组。
+ * 字母与滑动提示在同一层绘制。仅英文模式的字母键需跟随 Shift 改变大小写。
+ * 组词时只在左侧 Esc/Shift 和底栏左键读取候选状态。
  */
 @Composable
 internal fun JiancaiQwertyLayout(
@@ -126,10 +123,6 @@ internal fun JiancaiQwertyLayout(
         val rowHeightDp = maxHeight / 4
         val showHints = prefs.showSwipeHints && rowHeightDp >= 42.dp
         val showPressBubble = prefs.showPressBubble
-        val letterTileHeight = (rowHeightDp * 0.60f).coerceIn(20.dp, 36.dp)
-        val letterFontSize = (rowHeightDp.value * 0.44f).coerceIn(13f, 21f).sp
-        val hintFontSize = (rowHeightDp.value * 0.19f).coerceIn(8f, 10f).sp
-        val actionHintSize = (rowHeightDp.value * 0.17f).coerceIn(7.5f, 9f).sp
         val iconScale = (rowHeightDp.value / 54f).coerceIn(0.68f, 1f)
 
         Column(modifier = Modifier.fillMaxSize()) {
@@ -143,10 +136,6 @@ internal fun JiancaiQwertyLayout(
                         bridge = bridge,
                         onKeyPress = onKeyPress,
                         onDownAction = dispatchDown,
-                        letterTileHeight = letterTileHeight,
-                        letterFontSize = letterFontSize,
-                        topHintSize = hintFontSize,
-                        bottomHintSize = hintFontSize,
                         showHints = showHints,
                         showPressBubble = showPressBubble,
                         modifier = Modifier.weight(104f),
@@ -165,10 +154,6 @@ internal fun JiancaiQwertyLayout(
                         bridge = bridge,
                         onKeyPress = onKeyPress,
                         onDownAction = dispatchDown,
-                        letterTileHeight = letterTileHeight,
-                        letterFontSize = letterFontSize,
-                        topHintSize = hintFontSize,
-                        bottomHintSize = hintFontSize,
                         showHints = showHints,
                         showPressBubble = showPressBubble,
                         modifier = Modifier.weight(109f),
@@ -199,10 +184,6 @@ internal fun JiancaiQwertyLayout(
                         bridge = bridge,
                         onKeyPress = onKeyPress,
                         onDownAction = dispatchDown,
-                        letterTileHeight = letterTileHeight,
-                        letterFontSize = letterFontSize,
-                        topHintSize = hintFontSize,
-                        bottomHintSize = if (spec.bottomActionLabel != null) actionHintSize else hintFontSize,
                         showHints = showHints,
                         showPressBubble = showPressBubble,
                         modifier = Modifier.weight(109f),
@@ -328,10 +309,6 @@ private fun JiancaiQwertyLetterKey(
     bridge: JiancaiActionBridge,
     onKeyPress: (String) -> Unit,
     onDownAction: (JiancaiQwertyKeySpec) -> Unit,
-    letterTileHeight: Dp,
-    letterFontSize: TextUnit,
-    topHintSize: TextUnit,
-    bottomHintSize: TextUnit,
     showHints: Boolean,
     showPressBubble: Boolean,
     modifier: Modifier = Modifier,
@@ -342,7 +319,6 @@ private fun JiancaiQwertyLetterKey(
     val displayChar = remember(spec.letter, isLowercase) {
         if (isLowercase) spec.letter.lowercase() else spec.letter.uppercase()
     }
-    val tileChar = if (isLowercase) null else spec.letter[0]
     val centerItems = remember(spec.letter) { listOf(spec.letter.lowercase(), spec.letter.uppercase()) }
     val onTap = remember(spec.letter, onKeyPress) { { onKeyPress(spec.letter) } }
     val onUp = remember(bridge, upVal) { { _: String -> bridge.commitText(upVal) } }
@@ -354,13 +330,9 @@ private fun JiancaiQwertyLetterKey(
     JiancaiKeyCap(
         modifier = modifier,
         centerLabel = displayChar,
-        letterTileChar = tileChar,
-        letterTileHeight = letterTileHeight,
-        centerFontSize = if (isLowercase) (letterFontSize.value * 1.06f).sp else letterFontSize,
+        qwertyLetter = true,
         topHint = upVal,
         bottomHint = downLabel,
-        topHintSize = topHintSize,
-        bottomHintSize = bottomHintSize,
         showHints = showHints,
         showPressBubble = showPressBubble,
         longPressItems = spec.holdChars,
@@ -397,8 +369,10 @@ private fun JiancaiLeftShiftOrEscKey(
         JiancaiKeyCap(
             modifier = modifier,
             centerLabel = "Esc",
+            centerIconName = JiancaiTokens.EscIcon,
+            centerIconHeight = JiancaiTokens.EscIconHeight,
             centerTextColor = JiancaiTokens.EscGreen,
-            centerFontSize = 15.sp,
+            centerFontSize = 17.sp,
             centerFontWeight = FontWeight.Medium,
             isSpecialKey = true,
             onTap = remember(bridge) { { bridge.clearAll() } },

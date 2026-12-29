@@ -226,8 +226,8 @@ internal fun JiancaiSymbolLayout(
             JiancaiKeyCap(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 centerLabel = "返回",
-                centerIconName = "esc_green",
-                centerIconHeight = 16.dp,
+                centerIconName = JiancaiTokens.EscIcon,
+                centerIconHeight = JiancaiTokens.EscIconHeight,
                 isSpecialKey = true,
                 onTap = onClose,
                 onPress = { bridge.pressSound("esc") },

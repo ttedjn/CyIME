@@ -216,8 +216,8 @@ internal fun JiancaiNumberLayout(
             JiancaiKeyCap(
                 modifier = Modifier.weight(153f),
                 centerLabel = "返回",
-                centerIconName = "esc_green",
-                centerIconHeight = 16.dp,
+                centerIconName = JiancaiTokens.EscIcon,
+                centerIconHeight = JiancaiTokens.EscIconHeight,
                 isSpecialKey = true,
                 showHints = prefs.showSwipeHints,
                 upText = "段首",
