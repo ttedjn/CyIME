@@ -67,6 +67,8 @@
 | `app/src/main/java/com/kingzcheung/xime/service/ImeWindowInsets.kt` | 新增 `resolveHostDisplayHeightPx()`，横屏过滤残留竖屏长边同时保留 DeX 外接屏兼容 |
 | `app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt` | 全屏剪贴板显示与触摸范围；窗口显示、隐藏、重建与销毁时管理简彩回弹补偿；新增 `plainClipboardTextForPaste()`；在 `loadDarkModePreference()`、Compose 根节点与窗口刷新 3 处统一调用 `resolveHostDisplayHeightPx()` 修复横屏首开悬浮键盘偏大 |
 | `app/src/test/java/com/kingzcheung/xime/service/EditorPasteTest.kt` | 新增 2 项测试覆盖包名缓存直粘与图片/空剪贴板回落 |
+| `app/src/main/java/com/kingzcheung/xime/settings/CellDictionaryStore.kt`、`viewmodel/CellDictionaryViewModel.kt`、`ui/settings/CellDictionarySettingsScreen.kt` | 本地词库置顶并可重命名，按 ID 保存名称，保留启用状态。精确合计拼音、英文、笔画，性能估算仅用拼音条数 |
+| `app/src/test/java/com/kingzcheung/xime/settings/CellDictionaryTest.kt` | 校验重命名、重新导入、状态及分类计数，内置词表测试兼容 CRLF |
 
 ## 键盘弹出回弹实测
 

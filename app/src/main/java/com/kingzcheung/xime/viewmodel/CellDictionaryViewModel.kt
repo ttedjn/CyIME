@@ -85,7 +85,7 @@ class CellDictionaryViewModel(application: Application) : AndroidViewModel(appli
             if (entry.known > 0) append("，${entry.known} 个单字内置词库里已有")
             if (entry.skipped > 0) append("，跳过 ${entry.skipped} 行（读不出拼音）")
         }
-        val total = entry.count + entry.english + entry.stroke
+        val total = entry.totalEntries
         // 笔画词库的词（「词 笔画编码」）只给笔画输入用，拼音打不出来，说清楚（11-19）。
         if (entry.stroke > 0) "已导入「${entry.name}」$total 个词$skipped，其中 ${entry.stroke} 个笔画编码的词只给笔画输入用，点「应用更改」后生效"
         else "已导入「${entry.name}」$total 个词$skipped，点「应用更改」后生效"
@@ -139,6 +139,11 @@ class CellDictionaryViewModel(application: Application) : AndroidViewModel(appli
         if (CellDictionaryManager.checkWordUpdates(context)) "词库更新已下载，点「应用更改」后生效"
         else if (store.read().pending) "没有更新的词表，已有更改尚未应用"
         else "词库已是最新"
+    }
+
+    fun rename(id: String, name: String) = work("正在重命名…") {
+        store.rename(id, name)
+        "词库已重命名"
     }
 
     fun remove(id: String) = work("删除词库…") {

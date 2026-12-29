@@ -11,6 +11,36 @@ class CellDictionaryTest {
     private fun store() = CellDictionaryStore(temp.newFolder())
     private val pack = CellDictionaryRime.packName("rime_ice")
 
+    @Test fun renamePreservesContentSelectionsAndReimport() {
+        val store = store()
+        val text = "测试\tce shi\t5000\n"
+        val entry = store.installFile(text.byteInputStream())
+        store.select(entry.id, true)
+        store.markApplied(setOf(entry.id))
+        val before = store.read()
+        val bytes = store.dictionaryFile(entry.id).readBytes()
+        store.rename(entry.id, " 新名称 ")
+        val renamed = entry.copy(name = "新名称")
+        assertEquals(before.copy(installed = listOf(renamed)), CellDictionaryStore(store.directory).read())
+        assertArrayEquals(bytes, store.dictionaryFile(entry.id).readBytes())
+        assertEquals(renamed, store.installFile(text.byteInputStream()))
+        val other = store.installFile("中文\tzhong wen\n".byteInputStream())
+        for (bad in listOf(" ", "a".repeat(65), "a\nb", other.name)) {
+            assertThrows(IllegalArgumentException::class.java) { store.rename(entry.id, bad) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { store.rename("builtin_test", "修改") }
+        assertEquals(renamed, store.read().installed.first())
+    }
+
+    @Test fun selectedTotalIncludesEnglishAndStrokeWithoutDoubleCountingAnnotatedOrDisabled() {
+        val a = InstalledCellDictionary("a", "甲", "", 11, sha256 = "", annotated = 3, stroke = 2)
+        val b = a.copy(id = "b", count = 0, annotated = 0, stroke = 0, english = 7)
+        val state = CellDictionaryState(listOf(a, b, a.copy(id = "c")), selected = setOf("a", "b"))
+        assertEquals(20L, state.selectedTotal)
+        assertEquals(7L, state.copy(selected = setOf("b")).selectedTotal)
+        assertEquals(0L, state.copy(selected = emptySet()).selectedTotal)
+    }
+
     @Test fun reimportingAnAppliedDictionaryRepairsLegacyWeightsAndRequiresDeployment() {
         val store = store()
         val source = "---\nname: demo\nversion: \"1\"\n...  \n测试\tce shi\t5000\n低权\tdi quan\t3\n缺省\tque sheng\n"
@@ -336,7 +366,7 @@ class CellDictionaryTest {
 
     @Test fun `every bundled dictionary is a valid pinyin table with one syllable per character`() {
         for (builtin in CellDictionaryCatalog.builtins) {
-            val text = File("src/main/assets/${builtin.asset}").readText()
+            val text = File("src/main/assets/${builtin.asset}").readText().replace("\r\n", "\n")
             assertTrue(builtin.id, text.contains("\nname: cell_${builtin.id}\n"))
             val rows = text.substringAfter("\n...\n").lines().filter { it.isNotBlank() }.map { it.split('\t') }
             assertTrue(builtin.id, rows.size >= 200)
@@ -347,7 +377,7 @@ class CellDictionaryTest {
     }
 
     @Test fun `bundled arknights dictionary is a valid pinyin table with the core community terms`() {
-        val text = File("src/main/assets/cell_dictionaries/cell_builtin_arknights.dict.yaml").readText()
+        val text = File("src/main/assets/cell_dictionaries/cell_builtin_arknights.dict.yaml").readText().replace("\r\n", "\n")
         assertTrue(text.contains("\nname: cell_builtin_arknights\n"))
         val rows = text.substringAfter("\n...\n").lines().filter { it.isNotBlank() }.map { it.split('\t') }
         assertTrue(rows.size > 1000)

@@ -29,7 +29,9 @@ data class InstalledCellDictionary(
     val weightsKept: Boolean = false,
     /** 旧转换器即使标了 weightsKept，也可能把带注释或尾空格的 Rime 表头误读为普通文本。 */
     val weightFormat: Int = 0,
-)
+) {
+    val totalEntries: Long get() = count.toLong() + english + stroke
+}
 
 @Serializable
 data class CellDictionaryState(
@@ -45,6 +47,8 @@ data class CellDictionaryState(
     /** 原文件的哈希不变，重新转换后的词频已经变了。保留已应用的 ID，等待显式部署。 */
     val reimportPending: Boolean = false,
 ) {
+    val selectedTotal: Long get() = installed.filter { it.id in selected }.sumOf { it.totalEntries }
+
     val pending: Boolean get() = reimportPending || selected != applied || selectedEnglish != appliedEnglish ||
         downloadedWordRevision != appliedWordRevision
 }
@@ -186,7 +190,7 @@ class CellDictionaryStore(val directory: File) {
             bytes.firstOrNull { it.toInt().toChar() !in " \r\n\t" } == '{'.code.toByte() -> JsonCellDictionary.parse(bytes)
             else -> TxtCellDictionary.parse(bytes)  // 词 拼音 / 拼音 词 / Rime .dict.yaml
         }
-        val entry = InstalledCellDictionary(id, offer?.name ?: parsed.name.ifBlank { "本地词库" },
+        val entry = InstalledCellDictionary(id, offer?.name ?: old.installed.find { it.id == id }?.name ?: parsed.name.ifBlank { "本地词库" },
             offer?.category ?: "本地导入", parsed.entries.size, parsed.skipped, offer?.sourceUrl.orEmpty(), hash,
             parsed.english.size)
         writeAtomic(dictionaryFile(id), ScelDictionary.toRime("cell_$id", parsed.entries))
@@ -264,8 +268,9 @@ class CellDictionaryStore(val directory: File) {
             }
             return synchronized(lock) {
                 val old = read()
-                old.installed.firstOrNull { it.id == id }?.let { if (reusable(it)) return@synchronized it }
-                val entry = InstalledCellDictionary(id, "本地词库", "本地导入", summary.count, summary.skipped, "", hash,
+                val existing = old.installed.firstOrNull { it.id == id }
+                if (existing != null && reusable(existing)) return@synchronized existing
+                val entry = InstalledCellDictionary(id, existing?.name ?: "本地词库", "本地导入", summary.count, summary.skipped, "", hash,
                     summary.english.size, summary.stroke, summary.annotated, summary.known, annotator != null,
                     weightsKept = true, weightFormat = WEIGHT_FORMAT)
                 val previous = dictionaryFile(id)
@@ -350,6 +355,17 @@ class CellDictionaryStore(val directory: File) {
             added.forEach { it.delete() }
             throw e
         }
+    }
+
+    fun rename(id: String, name: String) = synchronized(lock) {
+        val old = read()
+        val entry = old.installed.firstOrNull { it.id == id }
+        require(id.startsWith("local_") && entry != null) { "只能重命名已导入的本地词库" }
+        val label = name.trim()
+        require(label.length in 1..64 && label.none(Char::isISOControl)) { "请输入 1 至 64 个字符的名称" }
+        if (entry.name == label) return@synchronized
+        require(old.installed.none { it.name.equals(label, ignoreCase = true) }) { "已有同名词库" }
+        save(old.copy(installed = old.installed.map { if (it.id == id) it.copy(name = label) else it }))
     }
 
     fun select(id: String, enabled: Boolean) = synchronized(lock) {

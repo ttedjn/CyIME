@@ -56,7 +56,7 @@ fun CellDictionarySettingsContent(onBack: () -> Unit, embedded: Boolean = false)
         onSource = { url ->
             runCatching { uriHandler.openUri(url) }.onFailure { linkError = "无法打开浏览器" }
         },
-        onRemove = model::remove, embedded = embedded, onSelectEnglish = model::selectEnglish,
+        onRemove = model::remove, onRename = model::rename, embedded = embedded, onSelectEnglish = model::selectEnglish,
         // 本机或同型号实测过词库曲线就用实测（dict_cost_bench），否则用电脑上的最坏估计。
         curve = rememberPerformanceCostSource()?.takeIf { it.sameModel }
             ?.let { CellDictionaryCost.Curve.fromDevice(it.device) } ?: CellDictionaryCost.Curve.DESKTOP,
@@ -90,10 +90,13 @@ fun CellDictionarySettingsPanel(
     curve: CellDictionaryCost.Curve = CellDictionaryCost.Curve.DESKTOP,
     /** 导出：source 为 null 是学到的词，否则是导入的词库 id；name 用来起文件名。 */
     onExport: (source: String?, name: String, format: DictionaryExport.Format) -> Unit = { _, _, _ -> },
+    onRename: (String, String) -> Unit = { _, _ -> },
 ) {
     var confirmLarge by remember { mutableStateOf(false) }
     var showExport by rememberSaveable { mutableStateOf(false) }
     var showGuide by rememberSaveable { mutableStateOf(false) }
+    var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var draft by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     val dictionaries = state.dictionaries
     val installed = dictionaries.installed.associateBy { it.id }
@@ -102,16 +105,15 @@ fun CellDictionarySettingsPanel(
     fun matches(name: String, group: String, aliases: String = "") =
         query.isBlank() || name.contains(query.trim(), ignoreCase = true) || group.contains(query.trim()) ||
             aliases.contains(query.trim(), ignoreCase = true)
-    // One list grouped by category: built-in first, then Sogou, then the user's own imports.
     val rows = buildList {
+        dictionaries.installed.filter { it.id !in catalogIds }.forEach {
+            add(DictionaryItem(it.id, it.name, MY_IMPORTS, it, null, ""))
+        }
         CellDictionaryCatalog.builtins.forEach { builtin ->
             installed[builtin.id]?.let { add(DictionaryItem(builtin.id, builtin.name, builtin.category, it, null, builtin.sourceUrl)) }
         }
         CellDictionaryCatalog.offers.forEach { offer ->
             add(DictionaryItem(offer.id, offer.name, offer.category, installed[offer.id], offer, offer.sourceUrl))
-        }
-        dictionaries.installed.filter { it.id !in catalogIds }.forEach {
-            add(DictionaryItem(it.id, it.name, MY_IMPORTS, it, null, ""))
         }
     }.filter { matches(it.name, it.category, it.offer?.aliases.orEmpty()) }.groupBy { it.category }
     // 每个词库各自让打字慢多少，底部写开着的合计（CellDictionaryCost，全是生僻词时的最坏估计）。
@@ -131,8 +133,9 @@ fun CellDictionarySettingsPanel(
         if (dictionaries.pending || dictionaries.selected.isNotEmpty()) Surface(tonalElevation = 3.dp) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (dictionaries.selected.isNotEmpty()) Text("开着 ${dictionaries.selected.size} 个词库，${words(selectedEntries)}，" +
-                    "打字最多慢 ${CellDictionaryCost.format(total)}" + when (totalLevel) {
+                val status = if (dictionaries.pending) "已选" else "已启用"
+                if (dictionaries.selected.isNotEmpty()) Text("$status ${dictionaries.selected.size} 个词库，共 ${exactWords(dictionaries.selectedTotal)}" +
+                    "\n拼音输入预计最多慢 ${CellDictionaryCost.format(total)}" + when (totalLevel) {
                         CellDictionaryCost.Level.NORMAL -> ""
                         CellDictionaryCost.Level.NOTICEABLE -> "，偏慢"
                         CellDictionaryCost.Level.HEAVY -> "，会明显卡顿"
@@ -180,6 +183,10 @@ fun CellDictionarySettingsPanel(
                             cost = share(item.id, item.installed?.count ?: item.offer?.entryCount ?: 0),
                             onSelect = { onSelect(item.id, it) }, onDownload = { item.offer?.let(onDownload) },
                             onSource = item.sourceUrl.takeIf { it.isNotBlank() }?.let { url -> { onSource(url) } },
+                            onRename = if (item.id.startsWith("local_")) ({
+                                draft = ""
+                                renamingId = item.id
+                            }) else null,
                             onRemove = if (item.id in builtinIds) null else ({ onRemove(item.id) }))
                     }
                 }
@@ -218,6 +225,29 @@ fun CellDictionarySettingsPanel(
             }
         }
     }
+    renamingId?.let { installed[it] }?.let { entry ->
+        val name = draft.trim()
+        val duplicate = installed.values.any { it.id != entry.id && it.name.equals(name, ignoreCase = true) }
+        val invalid = name.length > 64 || name.any(Char::isISOControl)
+        AlertDialog(onDismissRequest = { renamingId = null }, title = { Text("重命名词库") },
+            text = {
+                Column {
+                    Text("${entry.name} · ${exactWords(entry.totalEntries)}")
+                    OutlinedTextField(value = draft, onValueChange = { draft = it }, singleLine = true,
+                        label = { Text("新名称") }, isError = invalid || duplicate,
+                        supportingText = { Text(when {
+                            duplicate -> "已有同名词库"
+                            invalid -> "名称限 64 个字符，不能含控制字符"
+                            else -> "仅修改名称，词条和启用状态保持不变"
+                        }) })
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !state.busy && !invalid && !duplicate && name.isNotEmpty() && name != entry.name,
+                    onClick = { renamingId = null; onRename(entry.id, name) }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { renamingId = null }) { Text("取消") } })
+    }
     if (showGuide) CellDictionaryImportGuide(onDismiss = { showGuide = false }, onImport = onImport)
     if (showExport) DictionaryExportDialog(dictionaries.installed, onDismiss = { showExport = false }) { source, name, format ->
         showExport = false
@@ -226,7 +256,7 @@ fun CellDictionarySettingsPanel(
     if (confirmLarge) {
         AlertDialog(onDismissRequest = { confirmLarge = false },
             title = { Text("词库较多") },
-            text = { Text("开启的词库共${words(selectedEntries)}，打字最多慢 " +
+            text = { Text("所选词库共 ${exactWords(dictionaries.selectedTotal)}，拼音输入预计最多慢 " +
                 "${CellDictionaryCost.format(total)}，候选里也会多一些不常用的词。仍要应用吗？") },
             confirmButton = { TextButton(onClick = { confirmLarge = false; onApply() }) { Text("仍然应用") } },
             dismissButton = { TextButton(onClick = { confirmLarge = false }) { Text("取消") } })
@@ -249,6 +279,8 @@ private fun costColor(level: CellDictionaryCost.Level): Color = when (level) {
     CellDictionaryCost.Level.HEAVY -> MaterialTheme.colorScheme.error
 }
 
+private fun exactWords(count: Long) = "%,d 词".format(java.util.Locale.ROOT, count)
+
 /** Number of words in plain terms: 1600 → 约 1600 词, 22029 → 约 2.2 万词. */
 private fun words(count: Int): String =
     if (count >= 10_000) "约 ${"%.1f".format(count / 10_000.0).removeSuffix(".0")} 万词" else "约 $count 词"
@@ -258,14 +290,16 @@ private fun DictionaryRow(
     item: DictionaryItem, selected: Boolean, applied: Boolean, busy: Boolean,
     /** 这个词库让打字最多慢多少（[CellDictionaryCost.share]），单个词库就超出正常时这一行也变色。 */
     cost: Double,
+    onRename: (() -> Unit)?,
     onSelect: (Boolean) -> Unit, onDownload: () -> Unit, onSource: (() -> Unit)?, onRemove: (() -> Unit)?,
 ) {
     var menu by remember { mutableStateOf(false) }
     val installed = item.installed
     val detail = when {
         installed == null -> "${words(item.offer?.entryCount ?: 0)} · 最多慢 ${CellDictionaryCost.format(cost)} · 需下载"
-        selected != applied -> "${words(installed.count + installed.english + installed.stroke)} · 最多慢 ${CellDictionaryCost.format(cost)} · 应用后生效"
-        else -> "${words(installed.count + installed.english + installed.stroke)} · 最多慢 ${CellDictionaryCost.format(cost)}"
+        else -> exactWords(installed.totalEntries) +
+            (if (installed.count > 0) " · 最多慢 ${CellDictionaryCost.format(cost)}" else "") +
+            (if (selected != applied) " · 应用后生效" else "")
     }
     val level = CellDictionaryCost.level(cost)
     // Delete only what is not in use: switch it off and apply first.
@@ -281,6 +315,8 @@ private fun DictionaryRow(
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (onSource != null) DropdownMenuItem(text = { Text("查看来源") }, onClick = { menu = false; onSource() })
                 if (installed != null) {
+                    if (onRename != null) DropdownMenuItem(text = { Text("重命名") }, enabled = !busy,
+                        onClick = { menu = false; onRename() })
                     val label = when {
                         onRemove == null -> "内置词库，可关闭"
                         selected -> "删除前请关闭词库并应用更改"
