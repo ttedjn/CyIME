@@ -18,6 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.LocalSuppressCursorMove
+import com.kingzcheung.xime.ui.keyboard.keyboardSwipeCursor
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
 import com.kingzcheung.xime.viewmodel.ShiftMode
@@ -104,6 +107,11 @@ internal fun JiancaiQwertyLayout(
     val viewModel = session.viewModel
     val callbacks = session.callbacks
     val prefs = session.prefs
+    // 外层 Main 阶段先让字母键处理上下滑和长按；接管横滑后原版整盘手势看到消费标记即退出。
+    val letterCursor = keyboardSwipeCursor(
+        callbacks.onCursorMove, LocalKeyboardInputPreferences.current, LocalSuppressCursorMove.current,
+        jiancaiLetter = true,
+    )
     val shiftModeState = viewModel.shiftMode.collectAsStateWithLifecycle()
     val dispatchDown = remember(bridge, isAsciiMode) {
         { spec: JiancaiQwertyKeySpec ->
@@ -138,7 +146,7 @@ internal fun JiancaiQwertyLayout(
                         onDownAction = dispatchDown,
                         showHints = showHints,
                         showPressBubble = showPressBubble,
-                        modifier = Modifier.weight(104f),
+                        modifier = Modifier.weight(104f).then(letterCursor),
                     )
                 }
             }
@@ -156,7 +164,7 @@ internal fun JiancaiQwertyLayout(
                         onDownAction = dispatchDown,
                         showHints = showHints,
                         showPressBubble = showPressBubble,
-                        modifier = Modifier.weight(109f),
+                        modifier = Modifier.weight(109f).then(letterCursor),
                     )
                 }
                 Spacer(modifier = Modifier.weight(30f))
@@ -186,7 +194,7 @@ internal fun JiancaiQwertyLayout(
                         onDownAction = dispatchDown,
                         showHints = showHints,
                         showPressBubble = showPressBubble,
-                        modifier = Modifier.weight(109f),
+                        modifier = Modifier.weight(109f).then(letterCursor),
                     )
                 }
 

@@ -2368,10 +2368,10 @@ fun KeyboardView(
                     ) ({ if (preeditEditSession == null) openPreeditEditor() }) else ({ jiancaiSession.bridge.openBaiduPanel() })
                 }
                 val onPreeditMoveLeft = remember(callbacks) {
-                    { callbacks.onPreeditCursorMove?.invoke("preedit_cursor:left"); Unit }
+                    { callbacks.onPreeditCursorMove?.invoke(com.kingzcheung.xime.ui.skin.jiancai.PREEDIT_LEFT); Unit }
                 }
                 val onPreeditMoveRight = remember(callbacks) {
-                    { callbacks.onPreeditCursorMove?.invoke("preedit_cursor:right"); Unit }
+                    { callbacks.onPreeditCursorMove?.invoke(com.kingzcheung.xime.ui.skin.jiancai.PREEDIT_RIGHT); Unit }
                 }
                 com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreeditPopup(
                     preedit = preeditText,
@@ -4670,14 +4670,23 @@ private fun ClipboardSearchResults(
  */
 @Composable
 internal fun keyboardSwipeCursor(onCursorMove: ((Int) -> Unit)?, inputPreferences: KeyboardInputPreferences,
-    suppressCursorMove: androidx.compose.runtime.MutableState<Boolean>): Modifier {
+    suppressCursorMove: androidx.compose.runtime.MutableState<Boolean>): Modifier =
+    keyboardSwipeCursor(onCursorMove, inputPreferences, suppressCursorMove, jiancaiLetter = false)
+
+@Composable
+internal fun keyboardSwipeCursor(
+    onCursorMove: ((Int) -> Unit)?,
+    inputPreferences: KeyboardInputPreferences,
+    suppressCursorMove: androidx.compose.runtime.MutableState<Boolean>,
+    jiancaiLetter: Boolean,
+): Modifier {
     val currentOnCursorMove = rememberUpdatedState(onCursorMove)
     val cursorUnitPx = rememberCursorUnitPx()
     val cursorRootView = LocalView.current.rootView
-    if (onCursorMove == null || inputPreferences.cursorGesture != CursorGestureMode.KEYBOARD) return Modifier
-    return Modifier.pointerInput(inputPreferences.cursorStepDp, inputPreferences.cursorSwipeLines, cursorUnitPx) {
+    if (onCursorMove == null || (!jiancaiLetter && inputPreferences.cursorGesture != CursorGestureMode.KEYBOARD)) return Modifier
+    return Modifier.pointerInput(inputPreferences.cursorStepDp, inputPreferences.cursorSwipeLines, cursorUnitPx, jiancaiLetter) {
         val fallbackStepPx = inputPreferences.cursorStepDp * cursorUnitPx
-        val activationThresholdPx = KEYBOARD_SWIPE_CURSOR_START_DP.dp.toPx()
+        val activationThresholdPx = if (jiancaiLetter) 20.dp.toPx() else KEYBOARD_SWIPE_CURSOR_START_DP.dp.toPx()
         awaitEachGesture {
             suppressCursorMove.value = false
             val first = awaitFirstDown(requireUnconsumed = false)
@@ -4727,8 +4736,14 @@ internal fun keyboardSwipeCursor(onCursorMove: ((Int) -> Unit)?, inputPreference
                             stopCursor(null)
                             fingers.release(change.id)
                             trackedId = null
-                        } else if (isCursorGesture || keyboardSwipeHorizontal(dx, dy)) {
-                            if (!isCursorGesture && kotlin.math.abs(dx) > activationThresholdPx) {
+                        } else {
+                            val starting = !isCursorGesture
+                            if (starting) {
+                                if (kotlin.math.abs(dx) <= activationThresholdPx) continue
+                                val horizontal = if (jiancaiLetter)
+                                    com.kingzcheung.xime.ui.skin.jiancai.jiancaiHorizontal(dx, dy)
+                                else keyboardSwipeHorizontal(dx, dy)
+                                if (!horizontal) continue
                                 isCursorGesture = true
                                 lastX = change.position.x
                                 // 按住 Shift 滑是选中；单次大写不算（见上）。
@@ -4740,7 +4755,8 @@ internal fun keyboardSwipeCursor(onCursorMove: ((Int) -> Unit)?, inputPreference
                                 change.consume()
                                 cursorSteps.stepPx = lineCursorStepPx(cursorRootView.width / 2f,
                                     inputPreferences.cursorSwipeLines, CursorLineMetrics.charsPerLine, fallbackStepPx, cursorUnitPx)
-                                val steps = cursorSteps.move(change.position.x - lastX)
+                                val steps = if (jiancaiLetter && starting) cursorSteps.startDrag(dx, activationThresholdPx)
+                                    else cursorSteps.move(change.position.x - lastX)
                                 lastX = change.position.x
                                 if (steps != 0) currentOnCursorMove.value?.invoke(steps)
                             }

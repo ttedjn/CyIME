@@ -143,12 +143,31 @@ internal object JiancaiAssets {
         "top_gear", "top_power",
     )
 
+    // 只保留整张图，按源矩形绘制，共享给按键与气泡。
+    private val sheets = ConcurrentHashMap<String, android.graphics.Bitmap>()
+
+    fun letterSheet(context: Context, pressed: Boolean): android.graphics.Bitmap? {
+        val file = if (pressed) "en26dd_n.png" else "en26d_n.png"
+        sheets[file]?.let { return it }
+        return try {
+            sheets.computeIfAbsent(file) {
+                context.assets.open("skins/jiancai/$it").use { stream ->
+                    requireNotNull(BitmapFactory.decodeStream(stream))
+                }
+            }
+        } catch (_: java.io.IOException) {
+            null // 资产不可用时回落内置字体。
+        }
+    }
+
     suspend fun preloadAsync(context: Context) {
         if (!preloaded.compareAndSet(false, true)) return
         val appContext = context.applicationContext
         withContext(Dispatchers.IO) {
             typeface(appContext)
             fontFamily(appContext)
+            letterSheet(appContext, false)
+            letterSheet(appContext, true)
             for (name in PRELOAD_ICON_NAMES) {
                 icon(appContext, name)
             }
@@ -344,10 +363,14 @@ internal class JiancaiPressBubbleDrawable(
         this.typeface = Typeface.create(typeface, Typeface.NORMAL)
     }
     private val letterPaint = Paint(textPaint).apply {
-        this.typeface = JiancaiKeyType.letters
+        this.typeface = textPaint.typeface
+        isFilterBitmap = true
+        style = Paint.Style.FILL_AND_STROKE
+        strokeWidth = density * 0.42f
         textSize = 25f * density
     }
-    private val letterOffset = -(letterPaint.ascent() + letterPaint.descent()) / 2
+    private val pressedSheet = JiancaiAssets.letterSheet(composeView.context, true)
+    private val letterTarget = RectF()
     private val textOffset = -(textPaint.ascent() + textPaint.descent()) / 2
 
     private var showing = false
@@ -456,8 +479,11 @@ internal class JiancaiPressBubbleDrawable(
         canvas.drawRoundRect(boundsF, cornerPx, cornerPx, borderPaint)
 
         val letter = label.singleOrNull()?.let { it in 'a'..'z' || it in 'A'..'Z' } == true
-        canvas.drawText(label, boundsF.centerX(), boundsF.centerY() + if (letter) letterOffset else textOffset,
-            if (letter) letterPaint else textPaint)
+        if (letter) {
+            drawJiancaiGlyph(canvas, label, boundsF.centerX(), boundsF.centerY(), letterPaint, pressedSheet, letterTarget)
+        } else {
+            canvas.drawText(label, boundsF.centerX(), boundsF.centerY() + textOffset, textPaint)
+        }
     }
 
     override fun setAlpha(alpha: Int) {
@@ -823,7 +849,7 @@ internal fun JiancaiKeyCap(
                 )
             }
             .then(if (qwertyLetter) Modifier.jiancaiLetter(
-                centerLabel, topHint.takeIf { showHints }, bottomHint.takeIf { showHints }, ownPressedState,
+                view.context, centerLabel, topHint.takeIf { showHints }, bottomHint.takeIf { showHints }, ownPressedState,
             ) else Modifier.clip(clipShape)),
         contentAlignment = Alignment.Center,
     ) {
