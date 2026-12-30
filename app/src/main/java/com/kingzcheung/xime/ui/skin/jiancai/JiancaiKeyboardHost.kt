@@ -140,7 +140,7 @@ internal fun JiancaiTopBar(
     candidatePageExpanded: Boolean = false,
     onToggleExpandCandidates: (() -> Unit)? = null,
     onClearAssociation: (() -> Unit)? = null,
-    onCandidateSelect: (CandidateState, Int) -> Unit,
+    onCandidateSelect: (Int) -> Unit,
     onCandidateLongClick: ((Int) -> Unit)? = null,
     onAssociationSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
