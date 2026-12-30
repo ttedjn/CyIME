@@ -24,7 +24,6 @@
   - JiancaiCursor.kt：拼音左右按钮使用编辑器支持的相对步数 -1 / 1。简彩 26 键从字母区起滑，横向超过 20 dp 且超过纵向两倍时移动第一格，继续拖动沿用原版步长和反向累计。无需更改原生光标设置，空格、退格及功能键保留各自的手势。
   - `JiancaiActionExecutor.kt`：百度 `F1~F84` / `Z+*` 动作桥接与长按语音会话控制
   - `JiancaiSpaceAndDelete.kt`：空格（光标拖动、上滑 `0`/切换、长按语音、上滑切应用防误触 `shouldTapSpaceOnRelease`）、退格（连删、左滑清空、上滑全选），均带 `graphicsLayer()` 隔离
-  - `JiancaiCandidateOrder.kt`：简彩 26 键全拼停顿补算后，仍有效且文字、注释唯一匹配的候选保留原位，空位按新排名补齐，同步映射引擎序号。候选栏记录按下时的显示快照，松手时按原词重定位，无法确认就取消。同码且首词不变时，补词保留候选栏横向滚动位置。
   - `JiancaiCandidateBar.kt`：双态 `JiancaiPreeditPopup`（常规打字为 `28.dp` 紧凑圆角小签 + 铅笔图标，点击编辑展开为百度风格 `40.dp` 全宽深色条 + `CaretPinyinTextView` 竖线光标 + `<`/`>` 光标微调按钮）；横向候选栏去协程抖动与去逐项 `clip`/ripple 分配，接入长按候选词回调（仅组词候选）
   - `JiancaiExpandedCandidatesPanel.kt`：展开候选词网格面板
   - `JiancaiVoiceOverlay.kt`：`withFrameNanos` 驱动的 60/90/120Hz 声波浮层（待机呼吸、涟漪扩散、平滑取消过渡，零逐帧重组）
@@ -33,7 +32,6 @@
   - `JiancaiNumberLayout.kt` / `JiancaiStrokeLayout.kt`：接入 `SideSymbolTarget.NUMBER` / `STROKE` 自定义侧栏（未自定义保留简彩默认，长短语单行省略并完整上屏）
   - `JiancaiSymbolLayout.kt` / `JiancaiBaiduPanel.kt` / `JiancaiKeyboardHost.kt`：符号网格、快捷编辑 + 小数字复合面板与布局调度宿主（假名/注音/合并 14 键/全屏手写回落原生）
 - **新增测试与脚本**：
-  - `JiancaiCandidateOrderTest.kt`：复现 lian 停顿后“两、练”和“恋、联”换位，验证引擎索引、注释、词位补齐、横向滚动位置，以及按下和抬起之间候选变化的真实 Compose 触摸事件。
   - 简彩测试目录下的 JiancaiCursorTest.kt 和 JiancaiLetterGestureTest.kt：相对步数、拖动换向、整盘手势共存、角标与松手防误输入。
   - `app/src/test/java/com/kingzcheung/xime/ui/skin/jiancai/JiancaiPreferencesAndBridgeTest.kt`
   - `app/src/test/java/com/kingzcheung/xime/service/ImeHostDisplayHeightTest.kt`
@@ -54,11 +52,10 @@
 | `app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsMainScreen.kt` | 首页状态提示当前简彩皮肤状态 |
 | `app/src/main/java/com/kingzcheung/xime/ui/settings/LayoutDisplaySettingsScreen.kt` | 顶部展示 `JiancaiTakeoverBanner`（键盘布局/候选词接管提示） |
 | `app/src/main/java/com/kingzcheung/xime/ui/settings/KeyGestureSettings.kt` | 顶部展示 `JiancaiTakeoverBanner`（按键与手势接管提示） |
-| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt` | 切入简彩配色/候选栏/主键盘/二级面板/浮层；屏蔽原生 `PreeditEditorBar` 避免双层重叠并透传编辑态 `preeditFrame`；缓存隐藏原生候选栏的 `zeroLayoutModifier` 且跳过 `onEditPreedit` 闭包；为 `JiancaiTopBar` 接入长按候选词复用原生 `DeletePendingWord` 弹窗；简彩编辑箭头发送数字步数，复用整盘光标手势处理字母横滑；简彩候选用手指按下时的快照解析，失效时禁止回退到原序号 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt` | 切入简彩配色/候选栏/主键盘/二级面板/浮层；屏蔽原生 `PreeditEditorBar` 避免双层重叠并透传编辑态 `preeditFrame`；缓存隐藏原生候选栏的 `zeroLayoutModifier` 且跳过 `onEditPreedit` 闭包；为 `JiancaiTopBar` 接入长按候选词复用原生 `DeletePendingWord` 弹窗；简彩编辑箭头发送数字步数，复用整盘光标手势处理字母横滑 |
 | `app/src/main/java/com/kingzcheung/xime/ui/settings/WebDavSettingsScreen.kt` | 将「保存并测试」结果文案移至按钮正下方并区分成功/错误颜色，输入变更时清空旧结果 |
 | `app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidateBar.kt` | 支持 `colorfulToolbar` 样式 |
 | `app/src/main/java/com/kingzcheung/xime/ui/keyboard/FloatingKeyboardContainer.kt` | 支持 `forceFlatTop` 平顶样式 |
-| `app/src/main/java/com/kingzcheung/xime/service/ImeSessionController.kt` | 两个候选发布入口对简彩 26 键全拼同码补算及同版本刷新应用稳定排序，保留引擎纠错，跳过插件自有候选和翻页 |
 | `app/src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt` | 全拼联想防闪延迟、读取 `JiancaiPreferences.effectiveDeleteSkipsAssociation` |
 | `app/src/main/java/com/kingzcheung/xime/service/FeedbackManager.kt` | 按键反馈延迟优化 |
 | `app/src/main/java/com/kingzcheung/xime/service/EditorPaste.kt` | `CHECK_MS` 降至 `180L`，新增会话级 `directCommitPackages`（上限 64）缓存兜底包名以实现后续 `0ms` 直粘；图片/空剪贴板仍交还宿主 |
