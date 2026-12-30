@@ -2719,9 +2719,9 @@ fun KeyboardView(
                                 toolbarFeedback()
                                 callbacks.onClearAssociation?.invoke()
                             },
-                            onCandidateSelect = { index ->
-                                val resolved = if (callbacks.isCandidateSnapshotCurrent(cs)) index
-                                    else callbacks.candidateMenu.updatedTapIndex(cs, index, false) ?: index
+                            onCandidateSelect = select@{ pressed, index ->
+                                val resolved = if (callbacks.isCandidateSnapshotCurrent(pressed)) index
+                                    else callbacks.candidateMenu.movedTapIndex(pressed, index, false) ?: return@select
                                 callbacks.onCandidateSelect(resolved)
                             },
                             onCandidateLongClick = { index ->
