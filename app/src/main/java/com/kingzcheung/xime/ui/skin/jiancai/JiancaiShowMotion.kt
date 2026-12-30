@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
+import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -48,6 +49,22 @@ internal fun needsRebound(state: InputUIState): Boolean =
     !state.isFloatingMode && !state.isCompact && !state.isVoiceMode && !state.voiceCollapsed &&
         !state.handwritingExpanded && !state.showKeyboardResize
 
+// HyperOS 侧边栏搜索可在首帧后改掉状态栏避让，decor 高度从 2620 变到 2772。
+// 补边使用 decor 局部坐标，随布局贴底，不重启动画，也不重复修改键盘边距。
+internal fun attachJiancaiBottomEdge(decor: View, edge: ColorDrawable, extra: Int): () -> Unit {
+    fun align() {
+        edge.setBounds(0, (decor.height - extra).coerceAtLeast(0), decor.width, decor.height)
+    }
+    val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> align() }
+    align()
+    decor.overlay.add(edge)
+    decor.addOnLayoutChangeListener(listener)
+    return {
+        decor.removeOnLayoutChangeListener(listener)
+        decor.overlay.remove(edge)
+    }
+}
+
 /** 仅调整本次显示的 IME 窗口，系统拒绝越界布局时不扣底边。 */
 internal class JiancaiShowMotion {
     private var cleanup: (() -> Unit)? = null
@@ -87,7 +104,7 @@ internal class JiancaiShowMotion {
         val extend = attrs.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.BOTTOM &&
             attrs.y == 0 && attrs.flags and flag == 0 && state.keyboardOpacity >= 1f
         val requested = if (extend) distance + 2 else 0
-        val edge = ColorDrawable(JiancaiTokens.WindowBg.toArgb())
+        var removeEdge: (() -> Unit)? = null
         var margin = 0
         fun adjustMargin(delta: Int) {
             val params = view.layoutParams as? FrameLayout.LayoutParams ?: return
@@ -109,8 +126,7 @@ internal class JiancaiShowMotion {
             val extra = measuredOverhang(pos[1] + decor.height, display.bottom, requested)
             adjustMargin(extra)
             if (extra > 0) {
-                edge.setBounds(0, decor.height - extra, decor.width, decor.height)
-                decor.overlay.add(edge)
+                removeEdge = attachJiancaiBottomEdge(decor, ColorDrawable(JiancaiTokens.WindowBg.toArgb()), extra)
             }
             view.beginShowDraw(distance, (SHOW_SETTLE_MS * scale).roundToInt())
             FileLogger.d("JiancaiShow", "draw=$distance edge=$extra/$requested scale=$scale")
@@ -119,7 +135,7 @@ internal class JiancaiShowMotion {
             listener.removeListener()
             view.endShowDraw()
             if (extend) {
-                decor.overlay.remove(edge)
+                removeEdge?.invoke()
                 adjustMargin(0)
                 val current = window.attributes
                 if (current.y == -requested) current.y = 0

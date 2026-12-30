@@ -17,7 +17,7 @@
 - **皮肤代码**：`app/src/main/java/com/kingzcheung/xime/ui/skin/jiancai/`
   - `JiancaiPreferences.kt` / `JiancaiSettingsSection.kt`：独立 `jiancai_*` 偏好域（总开关、彩色工具栏、点按气泡、滑动角标、长按空格语音、退格跳过联想、Shift 点按循环、输入态左侧键变形）与设置页 3 卡片布局及 `JiancaiTakeoverBanner`
   - `JiancaiClipboard.kt`：简彩剪贴板局部配色，雾蓝灰（默认）、暖灰、跟随原版。设置与搜索接入 `jiancai_clipboard_theme` 和独立图片斜纹开关 `jiancai_clipboard_hatch`（默认开启）。关闭简彩后恢复原版显示。
-  - `JiancaiShowMotion.kt`：小米 Android 11+ 竖屏固定键盘弹出回弹补偿，识别到 HyperOS 4 时默认开启。独立开关 `jiancai_show_rebound`，按实际绘制时间补偿弹出末段。尝试将不透明窗口底边下移，按实测越界量抵消卡片位移。日志 JiancaiShow 记录绘制幅度和实际/请求越界量。
+  - `JiancaiShowMotion.kt`：小米 Android 11+ 竖屏固定键盘弹出回弹补偿，识别到 HyperOS 4 时默认开启。独立开关 `jiancai_show_rebound`，按实际绘制时间补偿弹出末段。尝试将不透明窗口底边下移，按实测越界量抵消卡片位移。补边随 decor 布局变化贴底，结束时一并移除监听和补边。日志 JiancaiShow 记录绘制幅度和实际/请求越界量。
   - `JiancaiSettingsSearch.kt`：按皮肤状态生成设置搜索索引，隐藏的原生外观项定位到简彩总开关，桌面图标独立可用。
   - `JiancaiTheme.kt`：字体与图标缓存、`JiancaiKeyCallbackHolder`、原生 `ViewOverlay` 气泡和 `graphicsLayer()` 单键重绘隔离。26 键、数字、符号、编辑及展开候选五处 Esc 共用 `esc_green` 和 17 dp 图标高度。
   - `JiancaiKeyType.kt`：26 键和气泡共用字形绘制。大写复用简彩普通及按压图集，每张只解码一次，按源矩形直接绘制。小写及数字角标用随皮肤提供的 Google Sans，小写 a 使用单层字形。按键按内框限幅并缓存画笔、基线与绘制矩形。
@@ -32,6 +32,7 @@
   - `JiancaiNumberLayout.kt` / `JiancaiStrokeLayout.kt`：接入 `SideSymbolTarget.NUMBER` / `STROKE` 自定义侧栏（未自定义保留简彩默认，长短语单行省略并完整上屏）
   - `JiancaiSymbolLayout.kt` / `JiancaiBaiduPanel.kt` / `JiancaiKeyboardHost.kt`：符号网格、快捷编辑 + 小数字复合面板与布局调度宿主（假名/注音/合并 14 键/全屏手写回落原生）
 - **新增测试与脚本**：
+  - `JiancaiShowMotionTest.kt`：侧边栏搜索弹出后窗口变高、缩回，以及关闭后再次显示时补边监听与尺寸隔离。
   - 简彩测试目录下的 JiancaiCursorTest.kt 和 JiancaiLetterGestureTest.kt：相对步数、拖动换向、整盘手势共存、角标与松手防误输入。
   - `app/src/test/java/com/kingzcheung/xime/ui/skin/jiancai/JiancaiPreferencesAndBridgeTest.kt`
   - `app/src/test/java/com/kingzcheung/xime/service/ImeHostDisplayHeightTest.kt`
@@ -90,6 +91,8 @@
 
 - 在小米 HyperOS 4 真机（1280 × 2772）上，用 `0bcabe3f4` 版在 CyIME 设置页竖屏重复弹出固定键盘。以发送键下缘的稳定位置为基准，关闭时 5 次上冲峰值均为 6 px，开启时 3 次分别为 5、3、3 px。两组最终位置相同，仍有少量回弹。
 - 开启时实测输入法窗口底边延伸到屏幕下方 8 px。用户在微信中确认键盘弹出时未再看到底部白边。后续调整窗口或绘制逻辑时，分别复测微信底边和设置页按键位移。
+
+- 小米侧边栏搜索回归路径：竖屏先弹出普通固定键盘再收起，长按侧滑返回，点四方格，点「搜索应用」。窗口从屏幕 y=160..2780 变成 y=8..2780 时，旧版补边仍在局部 y=2612..2619，落到屏幕 y=2620..2627，横穿底排。补边应跟随窗口贴到局部 y=2764..2771，不改变回弹曲线和按键位置。真机从普通固定键盘切换到侧边栏搜索，修复前两次复现，修复后三次均无横线。设置搜索和试打框也无横线，空格下缘仍为 y=2753。
 
 ## 本地构建与校验规则（Windows PowerShell 5.1）
 
