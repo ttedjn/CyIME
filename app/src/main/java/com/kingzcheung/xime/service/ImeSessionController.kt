@@ -13,6 +13,7 @@ import com.kingzcheung.xime.settings.isPunctuationWidthSwitch
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.isT9Schema
 import com.kingzcheung.xime.ui.keyboard.isHandwritingSchema
+import com.kingzcheung.xime.ui.skin.jiancai.keepJiancaiOrder
 import com.kingzcheung.xime.util.FileLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -506,6 +507,16 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         }
     }
 
+    private fun CandidateState.stableStrip(previous: CandidateState): CandidateState {
+        if (previous.engineInput.isEmpty() || previous.engineInput != engineInput || previous.candidates == candidates ||
+            (engineRevision != previous.engineRevision &&
+                service.rimeEngine.refinedRevision(previous.engineRevision) != engineRevision)) return this
+        val profile = service.uiState.value.inputProfile
+        if (profile.layout != com.kingzcheung.xime.settings.InputLayout.QWERTY ||
+            profile.scheme != InputScheme.PINYIN || !SettingsPreferences.isJiancaiSkinEnabled(service)) return this
+        return keepJiancaiOrder(previous)
+    }
+
     internal fun applyComposition(
         composition: com.kingzcheung.xime.rime.RimeComposition,
         pluginActions: List<CandidateAction> = emptyList(),
@@ -637,7 +648,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         }
 
         engineInput = inputText
-        service.candidateState.value = service.candidateState.value.copy(
+        val priorStrip = service.candidateState.value
+        service.candidateState.value = priorStrip.copy(
             traceEventId = composition.traceEventId,
             engineRevision = composition.engineRevision,
             // T9 保持合成显示态同源；非 T9 仅显示层用 preedit 回显，inputText 保留原始键入串
@@ -659,7 +671,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             hasExpandedExtras = bar.hasExpandedExtras,
             // 候选词变换映射（全键盘 pluginActions / T9 平行 actions；过滤仅展开项后保留真实引擎序号）
             candidateActions = if (isT9Schema) t9CandidateActions else bar.actions
-        )
+        ).stableStrip(priorStrip)
         if (isAsciiMode != service.uiState.value.isAsciiMode) {
             FileLogger.i(XimeInputMethodService.TAG, "applyComposition: ascii ${service.uiState.value.isAsciiMode}->$isAsciiMode")
         }
@@ -803,7 +815,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         }
 
         engineInput = result.inputText
-        service.candidateState.value = service.candidateState.value.copy(
+        val priorStrip = service.candidateState.value
+        service.candidateState.value = priorStrip.copy(
             engineRevision = result.engineRevision,
             inputText = if (isT9Schema) displayText else result.inputText,
             engineInput = result.inputText,
@@ -826,7 +839,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 if (service.t9PartialSegments.isEmpty() && t9FilteredTexts.size == bar.texts.size &&
                     displayCandidates.size == bar.actions.size) bar.actions else emptyList()
             } else bar.actions
-        )
+        ).stableStrip(priorStrip)
         service.uiState.value = service.uiState.value.copy(isAsciiMode = isAsciiMode)
         scheduleWordsFixes(result.inputText, isAsciiMode, result.hasPrevPage)
         // 展开态时刷新跨页全量候选并重置页码（编码已变化）

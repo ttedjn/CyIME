@@ -39,6 +39,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -549,14 +553,19 @@ internal fun JiancaiPreeditPopup(
  * - 选词后等待联想候选的短暂空窗期（holdingBar）继续稳住当前简彩候选内容，绝不闪回原版 UI；
  * - 右上角点击直接关闭输入法。
  */
+private class CandidatePress(var state: CandidateState? = null)
+
 private class CandidateClickHolder(
     var bridge: JiancaiActionBridge,
     var hasCandidates: Boolean,
     var hasAssociation: Boolean,
-    var onCandidateSelect: (Int) -> Unit,
+    var onCandidateSelect: (CandidateState, Int) -> Unit,
     var onCandidateLongClick: ((Int) -> Unit)?,
     var onAssociationSelect: (Int) -> Unit,
-)
+) {
+    var lastWords: List<String>? = null
+    var lastInput: String? = null
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -569,12 +578,13 @@ internal fun JiancaiCandidateBar(
     candidatePageExpanded: Boolean = false,
     onToggleExpandCandidates: (() -> Unit)? = null,
     onClearAssociation: (() -> Unit)? = null,
-    onCandidateSelect: (Int) -> Unit,
+    onCandidateSelect: (CandidateState, Int) -> Unit,
     onCandidateLongClick: ((Int) -> Unit)? = null,
     onAssociationSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = candidateState.value
+    val rendered by rememberUpdatedState(cs)
     val fontFamily = rememberJiancaiFont()
     val scrollState = rememberScrollState()
     val scrollResetScope = rememberCoroutineScope()
@@ -609,11 +619,15 @@ internal fun JiancaiCandidateBar(
     val visibleWords = remember(rawWords) {
         if (rawWords.size > 30) rawWords.take(30) else rawWords
     }
-    val lastWordsHolder = remember { arrayOfNulls<List<String>>(1) }
+    // 同一串拼音在尾部补词时，不把正在浏览的候选栏拉回开头。
     SideEffect {
-        if (lastWordsHolder[0] !== visibleWords) {
-            lastWordsHolder[0] = visibleWords
-            if (scrollState.value != 0) {
+        val input = cs.engineInput.takeIf { cs.isComposing && !cs.hasPrevPage && it.isNotEmpty() }
+        val sameInput = input != null && input == clickHolder.lastInput
+        clickHolder.lastInput = input
+        if (clickHolder.lastWords !== visibleWords) {
+            val old = clickHolder.lastWords
+            clickHolder.lastWords = visibleWords
+            if (scrollState.value != 0 && !(sameInput && old?.firstOrNull() == visibleWords.firstOrNull())) {
                 scrollResetScope.launch { scrollState.scrollTo(0) }
             }
         }
@@ -638,19 +652,22 @@ internal fun JiancaiCandidateBar(
             val itemEnabled = hasCandidates || hasAssociation
             val enableLongClick = hasCandidates && onCandidateLongClick != null
             visibleWords.forEachIndexed { idx, word ->
-                key(idx) {
+                key(idx, hasCandidates) {
                     val isFirst = idx == 0 && hasCandidates
+                    // 只观察触摸，不消费，横向滚动、长按与无障碍点击仍交给 combinedClickable。
+                    val press = remember { CandidatePress() }
                     val onClick = remember(clickHolder, idx) {
                         {
                             clickHolder.bridge.pressSound("cand_$idx")
-                            if (clickHolder.hasCandidates) clickHolder.onCandidateSelect(idx)
+                            if (clickHolder.hasCandidates) clickHolder.onCandidateSelect(press.state ?: rendered, idx)
                             else clickHolder.onAssociationSelect(idx)
                         }
                     }
                     val onLongClick = remember(clickHolder, idx, enableLongClick) {
                         if (!enableLongClick) null else {
                             {
-                                if (clickHolder.hasCandidates) {
+                                if (clickHolder.hasCandidates && (press.state == null ||
+                                    press.state?.candidates?.getOrNull(idx) == rendered.candidates.getOrNull(idx))) {
                                     clickHolder.onCandidateLongClick?.invoke(idx)
                                 }
                             }
@@ -659,6 +676,20 @@ internal fun JiancaiCandidateBar(
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
+                            .pointerInput(idx, hasCandidates) {
+                                if (!hasCandidates) return@pointerInput
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    press.state = rendered
+                                    try {
+                                        do {
+                                            val event = awaitPointerEvent(PointerEventPass.Final)
+                                        } while (event.changes.any { it.pressed })
+                                    } finally {
+                                        press.state = null
+                                    }
+                                }
+                            }
                             .combinedClickable(
                                 interactionSource = null,
                                 indication = null,
