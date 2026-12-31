@@ -112,12 +112,16 @@ internal fun ReorderableToolbar(
         }
     }
     val arranging = LocalArrangingToolbar.current
+    val hasMoveHandle = !arranging && inlineEditor?.active != true && LocalFloatingToolbarMove.current != null
     val minSlotPx = with(LocalDensity.current) { 36.dp.roundToPx() }
     BoxWithConstraints(modifier.testTag("toolbar-order-row").onGloballyPositioned { rowBounds = it.boundsInRoot() }
-        .pointerInput(onReorder != null, arranging, minSlotPx) {
+        .pointerInput(onReorder != null, arranging, minSlotPx, hasMoveHandle) {
             if (save != null) awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 if (down.isConsumed) return@awaitEachGesture
+                // 按住移动把手时不启动两秒排序计时，其他格子仍可排序。
+                if (hasMoveHandle && bounds[com.kingzcheung.xime.keyboard.ToolbarButton.EDIT.id]
+                        ?.contains(rowBounds.topLeft + down.position) == true) return@awaitEachGesture
                 var completed = false
                 val direct = arranging && latestIds.size * minSlotPx <= size.width
                 fun startDrag() {

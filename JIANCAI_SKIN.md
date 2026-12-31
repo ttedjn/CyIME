@@ -53,10 +53,12 @@
 | `app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsMainScreen.kt` | 首页状态提示当前简彩皮肤状态 |
 | `app/src/main/java/com/kingzcheung/xime/ui/settings/LayoutDisplaySettingsScreen.kt` | 顶部展示 `JiancaiTakeoverBanner`（键盘布局/候选词接管提示） |
 | `app/src/main/java/com/kingzcheung/xime/ui/settings/KeyGestureSettings.kt` | 顶部展示 `JiancaiTakeoverBanner`（按键与手势接管提示） |
-| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt` | 切入简彩配色/候选栏/主键盘/二级面板/浮层；屏蔽原生 `PreeditEditorBar` 避免双层重叠并透传编辑态 `preeditFrame`；缓存隐藏原生候选栏的 `zeroLayoutModifier` 且跳过 `onEditPreedit` 闭包；为 `JiancaiTopBar` 接入长按候选词复用原生 `DeletePendingWord` 弹窗；简彩编辑箭头发送数字步数，复用整盘光标手势处理字母横滑 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt` | 切入简彩配色/候选栏/主键盘/二级面板/浮层；屏蔽原生 `PreeditEditorBar` 避免双层重叠并透传编辑态 `preeditFrame`；缓存隐藏原生候选栏的 `zeroLayoutModifier` 且跳过 `onEditPreedit` 闭包；为 `JiancaiTopBar` 接入长按候选词复用原生 `DeletePendingWord` 弹窗；简彩编辑箭头发送数字步数，复用整盘光标手势处理字母横滑；按实际屏幕方向识别横屏悬浮小窗 |
 | `app/src/main/java/com/kingzcheung/xime/ui/settings/WebDavSettingsScreen.kt` | 将「保存并测试」结果文案移至按钮正下方并区分成功/错误颜色，输入变更时清空旧结果 |
-| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidateBar.kt` | 支持 `colorfulToolbar` 样式 |
-| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/FloatingKeyboardContainer.kt` | 支持 `forceFlatTop` 平顶样式 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidateBar.kt` | 支持 `colorfulToolbar` 样式，横屏悬浮时把编辑格用作移动把手 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/FloatingKeyboardContainer.kt` | 支持 `forceFlatTop` 平顶样式。简彩横屏悬浮时四角同圆，工具栏和底部共用拖动手势，长按锁定仅保留在底栏 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/ReorderableToolbar.kt` | 移动把手跳过长按排序，排列模式仍允许调整编辑格位置 |
+| `app/src/test/java/com/kingzcheung/xime/ui/keyboard/FloatingToolbarMoveTest.kt` | 覆盖长按拖动、点击、相邻按钮、普通编辑与排列模式 |
 | `app/src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt` | 全拼联想防闪延迟、读取 `JiancaiPreferences.effectiveDeleteSkipsAssociation` |
 | `app/src/main/java/com/kingzcheung/xime/service/FeedbackManager.kt` | 按键反馈延迟优化 |
 | `app/src/main/java/com/kingzcheung/xime/service/EditorPaste.kt` | `CHECK_MS` 降至 `180L`，新增会话级 `directCommitPackages`（上限 64）缓存兜底包名以实现后续 `0ms` 直粘；图片/空剪贴板仍交还宿主 |
@@ -84,6 +86,11 @@
 - 常用语从工具栏进入，用户自行决定是否从「我的短语」导入。无需自动迁移或清理原短语。
 - 新导入文本词库优先使用文件名，重复导入保留已有名称。精确合计拼音、英文、笔画和中英混合词条，拼音性能估算仍只看拼音。已安装词库可从更多菜单查看各类条数、搜索词条或拼音，最多显示 50 条。
 - 核对官方 APK 签名与摘要后更新下载地址。1.16.14 和 1.16.13 的 arm64 翻译库 SHA-256 相同。严禁提交个人备份、测试词表或安装包。
+
+## 简彩横屏悬浮键盘
+
+- 小窗四角沿用悬浮卡片圆角。按住工具栏的四向箭头即可移动，松手保存位置，轻点显示四角调节标记。按编辑按钮的标识匹配，调整工具栏顺序后仍然有效。
+- 底部拖条仍可移动、长按锁定或解锁。锁定时两个入口都不能移动。竖屏和固定键盘仍点击四向箭头打开编辑面板。
 
 ## 键盘弹出回弹实测
 

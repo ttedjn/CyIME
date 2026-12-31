@@ -311,8 +311,8 @@ fun KeyboardView(
         viewModel.setCandidatePageExpanded(false)
     }
     val viewState by viewModel.viewState.collectAsStateWithLifecycle()
-    val isLandscape = if (state.isFloatingMode) false
-        else LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val landscapeScreen = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isLandscape = !state.isFloatingMode && landscapeScreen
 
     SideEffect {
         val isHandwriting = underlyingPage is KeyboardPage.Main && underlyingPage.type == MainType.HANDWRITING
@@ -745,6 +745,7 @@ fun KeyboardView(
         // 调节键盘时底部留白在被拖动改高度，不当移光标区。
         val bottomLiftCursorOn = inputPreferences.bottomLiftCursor && !resizeActive && !state.isFloatingMode
 
+    val jiancaiLandscapeWindow = jiancaiSkinEnabled && state.isFloatingMode && landscapeScreen
     FloatingKeyboardContainer(
         isFloatingMode = state.isFloatingMode,
         opacity = keyboardLayerOpacity,
@@ -812,7 +813,8 @@ fun KeyboardView(
         // 分体两半按屏幕对称：挖孔或横屏导航栏只在一边时，另一边也往里让同样多。
         symmetricSides = inputPreferences.splitKeyboardEnabled && !state.handwritingExpanded &&
             splitsFullWidth(state.currentSchemaId, state.isAsciiMode, state.isFloatingMode),
-        forceFlatTop = jiancaiSkinEnabled,
+        forceFlatTop = jiancaiSkinEnabled && !jiancaiLandscapeWindow,
+        toolbarMoveHandle = jiancaiLandscapeWindow,
     ) {
         // 候选栏随键盘半速放大：按卡片实际尺寸算，调节尺寸时跟着预览走；剪贴板上拉和搜索时卡片临时变高，不跟。
         val barScaleFrozen = LocalClipboardPanelExpansion.current != null || state.clipboardSearchVisible

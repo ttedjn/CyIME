@@ -1261,6 +1261,8 @@ internal fun ToolbarActionButton(
         ToolbarBlankSlot(action.item.id, tint, modifier)
         return
     }
+    val moveHandle = if (action.item.id == com.kingzcheung.xime.keyboard.ToolbarButton.EDIT.id &&
+        inlineEditor?.active != true && !LocalArrangingToolbar.current) LocalFloatingToolbarMove.current else null
     val voiceActive = action.active && action.item.id == "voice"
     // 外圈（胶囊底色）固定，内圈只跟随实时音量；峰值按分贝映射，正常说话也能明显撑开。
     val voiceLevel by animateFloatAsState(
@@ -1304,7 +1306,9 @@ internal fun ToolbarActionButton(
                 if (voiceActive) stateDescription = if (voiceState == RecognitionState.PROCESSING) "正在转录" else "正在聆听，点击结束"
                 else if (voiceReady) stateDescription = VOICE_READY_DESCRIPTION
             }
-            .then(if (inlineEditor?.active == true || LocalArrangingToolbar.current) Modifier else if (pressMenu != null) Modifier
+            .then(if (inlineEditor?.active == true || LocalArrangingToolbar.current) Modifier
+            else if (moveHandle != null) moveHandle.testTag("floating-toolbar-move")
+            else if (pressMenu != null) Modifier
                 // 读屏照样能点（clickable 那条路自带，这里补上）。
                 .semantics { onClick { currentClick(); true } }
                 .toolbarPressMenu({ currentPressMenu }, pressMenuState, source, pressMenuScope,
@@ -1333,6 +1337,7 @@ internal fun ToolbarActionButton(
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(36.dp), color = visuals.accentColor, strokeWidth = 2.dp)
         }
         ToolbarButtonIcon(action.item, tint = iconTint, active = action.active, voiceReady = voiceReady,
+            contentDescription = if (moveHandle != null) "拖动悬浮键盘" else null,
             modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current)
                 .then(if (voiceReady) Modifier.testTag("voice-ready-mark") else Modifier))
     }
