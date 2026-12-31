@@ -16,6 +16,7 @@ internal data class JiancaiPrefsState(
     val clipboardTheme: ClipboardTheme = ClipboardTheme.MIST,
     val clipboardHatch: Boolean = true,
     val colorfulToolbar: Boolean = true,
+    val dualCandidateButtons: Boolean = true,
     val shiftCycleOnTap: Boolean = true,
     val composingMorphLeftKeys: Boolean = true,
 )
@@ -34,6 +35,7 @@ internal object JiancaiPreferences {
     private const val KEY_REBOUND = "jiancai_show_rebound"
     private const val KEY_CLIPBOARD_THEME = "jiancai_clipboard_theme"
     private const val KEY_CLIPBOARD_HATCH = "jiancai_clipboard_hatch"
+    private const val KEY_DUAL_CANDIDATE_BUTTONS = "jiancai_dual_candidate_buttons"
     const val KEY_COLORFUL_TOOLBAR = "jiancai_colorful_toolbar"
     const val KEY_SHIFT_CYCLE_ON_TAP = "jiancai_shift_cycle_on_tap"
     const val KEY_COMPOSING_MORPH_LEFT_KEYS = "jiancai_composing_morph_left_keys"
@@ -91,6 +93,13 @@ internal object JiancaiPreferences {
         prefs(context).edit().putBoolean(KEY_CLIPBOARD_HATCH, enabled).apply()
     }
 
+    fun dualCandidateButtons(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_DUAL_CANDIDATE_BUTTONS, true)
+
+    fun setDualCandidateButtons(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_DUAL_CANDIDATE_BUTTONS, enabled).apply()
+    }
+
     fun isColorfulToolbar(context: Context): Boolean =
         prefs(context).getBoolean(KEY_COLORFUL_TOOLBAR, true)
 
@@ -122,6 +131,7 @@ internal object JiancaiPreferences {
         clipboardTheme = ClipboardTheme.from(prefs(context).getString(KEY_CLIPBOARD_THEME, null)),
         clipboardHatch = prefs(context).getBoolean(KEY_CLIPBOARD_HATCH, true),
         colorfulToolbar = isColorfulToolbar(context),
+        dualCandidateButtons = dualCandidateButtons(context),
         shiftCycleOnTap = isShiftCycleOnTap(context),
         composingMorphLeftKeys = isComposingMorphLeftKeys(context),
     )

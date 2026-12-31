@@ -88,7 +88,7 @@ internal fun JiancaiExpandedCandidatesPanel(
     Row(
         modifier = modifier
             .fillMaxSize()
-            .background(JiancaiTokens.WindowBg)
+            .background(jiancaiPanelBase())
             .padding(horizontal = 4.dp, vertical = 3.dp),
     ) {
         // 左侧笔画筛选列（153）
@@ -99,7 +99,7 @@ internal fun JiancaiExpandedCandidatesPanel(
                     .weight(3.8f)
                     .padding(JiancaiTokens.KeyPadding)
                     .clip(RoundedCornerShape(JiancaiTokens.KeyCornerRadius))
-                    .background(JiancaiTokens.KeySpecialBg),
+                    .background(jiancaiRailColor()),
             ) {
                 Column(
                     modifier = Modifier
@@ -179,15 +179,7 @@ internal fun JiancaiExpandedCandidatesPanel(
                         .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = word,
-                        color = if (isFirst) JiancaiTokens.CandidateFirst else JiancaiTokens.CandidateNormal,
-                        fontSize = 18.sp,
-                        fontFamily = fontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
+                    JiancaiCandidateLabel(word, isFirst, fontFamily, composing = true, expanded = true)
                 }
             }
         }

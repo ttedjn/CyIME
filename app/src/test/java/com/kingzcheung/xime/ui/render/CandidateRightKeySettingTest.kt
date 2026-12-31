@@ -46,6 +46,27 @@ class CandidateRightKeySettingTest {
             .remove(SettingsPreferences.KEY_SHOW_CANDIDATE_CANCEL_BUTTON).commit()
     }
 
+    @Before fun useNativeCandidateBarForNativeCards() {
+        SettingsPreferences.setJiancaiSkinEnabled(context, false)
+    }
+
+    @Test fun jiancaiCardCanSwitchBackWithoutOverwritingNativeMode() {
+        SettingsPreferences.setJiancaiSkinEnabled(context, true)
+        val prefs = com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreferences
+        prefs.setDualCandidateButtons(context, true)
+        KeyboardThemes.initFromConfig(context)
+        rule.setContent { XimeTheme(darkTheme = false, themeId = "soft_blue") {
+            LayoutDisplaySettingsContent(onBack = {}, initialPage = "candidates") } }
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("candidate-right-key:jiancai"))
+        rule.onNodeWithTag("candidate-right-key:jiancai").assertIsSelected()
+        rule.onNodeWithTag("candidate-right-key:close").performClick()
+        rule.onNodeWithTag("candidate-right-key:close").assertIsSelected()
+        assertEquals(false, prefs.dualCandidateButtons(context))
+        rule.onNodeWithTag("candidate-right-key:jiancai").performClick()
+        assertEquals(true, prefs.dualCandidateButtons(context))
+        assertEquals(true, SettingsPreferences.isCandidateCloseOnRight(context))
+    }
+
     @Test fun defaultIsExpandAndCloseTurnsSwipeOn() {
         KeyboardThemes.initFromConfig(context)
         rule.setContent { XimeTheme(darkTheme = false, themeId = "soft_blue") {

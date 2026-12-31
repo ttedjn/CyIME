@@ -93,8 +93,16 @@
 - 小窗四角沿用悬浮卡片圆角。按住工具栏的四向箭头即可移动，松手保存位置，轻点显示四角调节标记。按编辑按钮的标识匹配，调整工具栏顺序后仍然有效。
 - 底部拖条仍可移动、长按锁定或解锁。锁定时两个入口都不能移动。竖屏和固定键盘仍点击四向箭头打开编辑面板。
 
-- 横屏悬浮 26 键默认宽度取屏宽的 72%（自动增宽上限 640 dp），不覆盖已保存宽度。三排按 QWERT / YUIOP、ASDFG / GHJKL、移位键与 ZXCV / BNM 与删除键分开，两个 G 复用同一键定义。中缝随可用宽度缩小，键区不足 360 dp 时恢复整排。空格连续，保留光标滑动。
-- `KeyboardView.kt`、`JiancaiTheme.kt` 和 `JiancaiSpaceAndDelete.kt` 仅降低底板、键帽和阴影的不透明度，字母和角标亮度不变。`JiancaiCandidateBar.kt` 将横屏悬浮拼音签和编辑条的锚点内收一个圆角，避免底边悬空。
+- 简彩横屏悬浮各键盘共用默认宽度，取屏宽的 72%（自动增宽上限 640 dp），不覆盖已保存宽度。三排按 QWERT / YUIOP、ASDFG / GHJKL、移位键与 ZXCV / BNM 与删除键分开，两个 G 复用同一键定义。中缝随可用宽度缩小，键区不足 360 dp 时恢复整排。空格连续，保留光标滑动。
+- `KeyboardView.kt`、`JiancaiTheme.kt` 和 `JiancaiSpaceAndDelete.kt` 仅降低底板、键帽和阴影的不透明度，字母和角标亮度不变。数字、九键、笔画、符号、编辑、展开候选面板沿用同一底板。侧栏跟随键帽透明度，蒙层下的按键不透出。
+- `JiancaiCandidateBar.kt` 与 `FloatingKeyboardContainer.kt` 按实际拼音状态衔接。小签与窗口左边沿齐平，签下左上角补齐。编辑条占满宽度，下方两角补齐。关闭拼音条后恢复四角。
+
+## 简彩候选栏与阅读锁定
+
+- 候选词设置页的 `LayoutDisplaySettingsScreen.kt`、`CandidateBarSample.kt` 增加「简彩双按钮」预览。独立键 `jiancai_dual_candidate_buttons` 默认开启，选择原生卡片时使用原生候选条和展开页，保留简彩拼音编辑。简彩单行和展开页按「显示纠错标记」显示引擎返回的改正读音，沿用双拼显示规则，不改变候选顺序或上屏内容。
+- 数字面板的 5 在开启滑动提示时标明四向输出。沿用原来的映射和手势，其他数字键不增加标记。
+- `ToolbarButton.kt` 与 `SettingsPreferences.kt` 接入「锁定」，简彩已保存的菜单只补入一次，可拖入工具栏或移出。经 `KeyboardCallbacks.kt`、`ImeKeyboardCallbacks.kt` 连到 `service/KeyboardReadingLock.kt`。仅作用于当前输入会话，屏蔽简彩的滑动收起。应用隐藏键盘时，仅在原编辑器仍有效且屏幕已解锁的情况下请求恢复，连续拒绝时停止。点右侧收起键、结束输入、熄屏均解除。和底部拖条的悬浮位置锁定互相独立。
+- `JiancaiReadingTest.kt` 覆盖小签和编辑条的圆角像素、纠错提示与点击索引、5 键标记、菜单排序、锁定恢复和主动取消。`CandidateRightKeySettingTest.kt` 分别测试简彩双按钮和原生三种模式。设置 `CYIME_RENDER_OUT` 后可输出候选与数字键的组件渲染图。
 
 ## 键盘弹出回弹实测
 

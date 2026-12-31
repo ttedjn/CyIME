@@ -152,7 +152,7 @@ internal fun JiancaiT9Layout(
                         .fillMaxHeight()
                         .padding(JiancaiTokens.KeyPadding)
                         .clip(RoundedCornerShape(JiancaiTokens.KeyCornerRadius))
-                        .background(JiancaiTokens.KeySpecialBg),
+                        .background(jiancaiRailColor()),
                 ) {
                     if (isComposingDigits && options.isNotEmpty()) {
                         Column(

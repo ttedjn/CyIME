@@ -38,6 +38,27 @@ private data class JiancaiNumSpec(
     val hold: List<String>,
 )
 
+// 四个提示直接取滑动映射。按键较矮时等比缩小，所有标记都在本键内。
+@Composable
+private fun FiveLabel(spec: JiancaiNumSpec) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 1.dp)) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val unit = minOf(maxHeight / 4.2f, maxWidth / 5f, 11.dp)
+        @Composable
+        fun label(text: String, align: Alignment, scale: Float, main: Boolean = false) {
+            val size = with(density) { (unit * scale).toSp() }
+            Text(text, Modifier.align(align),
+                color = if (main) JiancaiTokens.TextPrimary else JiancaiTokens.TextPrimary.copy(alpha = .74f),
+                fontSize = size, lineHeight = size, maxLines = 1, overflow = TextOverflow.Visible)
+        }
+        label(spec.digit, Alignment.Center, 2.05f, main = true)
+        label(spec.up, Alignment.TopCenter, 1f)
+        label(spec.down, Alignment.BottomCenter, 1f)
+        label(spec.left, Alignment.CenterStart, 1.1f)
+        label(spec.right, Alignment.CenterEnd, 1.15f)
+    }
+}
+
 private val NUM_GRID_SPECS = listOf(
     listOf(
         JiancaiNumSpec("1", "①", "❶", "壹", "㊀", listOf("¹", "⑴", "Ⅰ", "㈠", "₁")),
@@ -92,7 +113,7 @@ internal fun JiancaiNumberLayout(
                     .fillMaxHeight()
                     .padding(JiancaiTokens.KeyPadding)
                     .clip(RoundedCornerShape(JiancaiTokens.KeyCornerRadius))
-                    .background(JiancaiTokens.KeySpecialBg),
+                    .background(jiancaiRailColor()),
             ) {
                 val itemHeight = if (leftRailItems.size <= 4) {
                     (maxHeight / leftRailItems.size.coerceAtLeast(1)).coerceAtLeast(36.dp)
@@ -143,6 +164,9 @@ internal fun JiancaiNumberLayout(
                             JiancaiKeyCap(
                                 modifier = Modifier.weight(1f),
                                 centerLabel = spec.digit,
+                                customLabel = if (spec.digit == "5" && prefs.showSwipeHints) {
+                                    { FiveLabel(spec) }
+                                } else null,
                                 centerFontSize = 23.sp,
                                 showPressBubble = prefs.showPressBubble,
                                 showHints = prefs.showSwipeHints,

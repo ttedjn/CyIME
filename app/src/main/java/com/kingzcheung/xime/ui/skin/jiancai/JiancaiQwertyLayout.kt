@@ -307,7 +307,7 @@ internal fun JiancaiQwertyLayout(
                     upText = "收起",
                     leftText = "换行",
                     onTap = remember(onKeyPress) { { onKeyPress("enter") } },
-                    onUp = remember(bridge) { { bridge.hideKeyboard() } },
+                    onUp = remember(bridge) { { bridge.hideKeyboard(fromSwipe = true) } },
                     onLeft = remember(bridge) { { bridge.newline() } },
                     onPress = remember(bridge) { { bridge.pressSound("enter") } },
                     onRelease = remember(bridge) { { bridge.releaseSound("enter") } },

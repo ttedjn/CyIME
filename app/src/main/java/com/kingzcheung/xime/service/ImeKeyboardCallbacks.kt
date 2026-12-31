@@ -272,6 +272,8 @@ internal fun rememberImeKeyboardCallbacks(
             onHandwritingToggle = { service.schemaController.toggleHandwriting() },
             onToggleSchemaSwitch = { sw -> service.sessionController.toggleSchemaSwitch(sw) },
             onHideKeyboard = { service.hideKeyboard() },
+            readingLocked = { service.readingLock.active },
+            onToggleReadingLock = { service.readingLock.toggle() },
             onCancelSchemePreparing = { service.schemaController.cancelPendingSwitch() },
             onBasicText = { text -> service.basicFallbackText(text) },
             onBasicKeyCode = { code -> service.basicFallbackKey(code) },

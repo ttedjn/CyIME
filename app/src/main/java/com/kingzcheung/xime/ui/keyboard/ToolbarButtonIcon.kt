@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.twotone.AutoFixHigh
 import androidx.compose.material.icons.twotone.DarkMode
+import androidx.compose.material.icons.twotone.LockOpen
 import androidx.compose.material.icons.twotone.LightMode
 import androidx.compose.material.icons.twotone.Quickreply
 import androidx.compose.material.icons.twotone.Translate
@@ -140,6 +141,7 @@ internal fun builtinStateIcon(
     voiceReady: Boolean = false,
 ): ImageVector = when (button) {
     com.kingzcheung.xime.keyboard.ToolbarButton.FULL_SHAPE -> if (active) com.kingzcheung.xime.keyboard.FullWidthIcon else button.icon
+    com.kingzcheung.xime.keyboard.ToolbarButton.READING_LOCK -> if (active) button.icon else Icons.TwoTone.LockOpen
     com.kingzcheung.xime.keyboard.ToolbarButton.DAY_NIGHT -> if (active) Icons.TwoTone.DarkMode else Icons.TwoTone.LightMode
     com.kingzcheung.xime.keyboard.ToolbarButton.VOICE -> voiceMicIcon(active || voiceReady)
     else -> button.icon

@@ -394,13 +394,34 @@ internal fun JiancaiExpandedCandidatesSwitch(
         uiState = session.currentUiState,
         modifier = modifier,
     ) {
-        JiancaiExpandedCandidatesPanel(
-            candidateState = candidateState,
-            bridge = session.bridge,
-            isAsciiMode = session.currentUiState.isAsciiMode,
-            onCandidateSelect = onCandidateSelect,
-            onDelete = onDelete,
-            onClose = onClose,
-        )
+        // 展开页不在单行候选栏的 CompositionLocal 作用域里，沿用相同的双拼显示规则。
+        val schema = session.currentUiState.currentSchemaId
+        val scheme = remember(schema) { com.kingzcheung.xime.settings.DoublePinyinSchemes.find(schema) }
+        val keys = com.kingzcheung.xime.ui.keyboard.rememberDoublePinyinKeysShown()
+        val raw = if (com.kingzcheung.xime.ui.keyboard.rememberCorrectionMarksVisible()) {
+            val cs = candidateState.value
+            remember(cs.correctedCandidates, cs.expandedCandidates) {
+                cs.correctedCandidates + cs.expandedCandidates.filter { it.correction.isNotBlank() }
+                    .associate { it.text to it.correction }
+            }
+        } else emptyMap()
+        val corrections = remember(raw, scheme, keys) {
+            if (scheme == null || !keys) raw else raw.mapValues { (_, marks) ->
+                com.kingzcheung.xime.rime.CorrectionMarks.doublePinyin(marks, scheme)
+            }
+        }
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.kingzcheung.xime.ui.keyboard.LocalCorrectedCandidates provides corrections,
+            com.kingzcheung.xime.ui.keyboard.LocalCorrectionFullScheme provides scheme.takeUnless { keys },
+        ) {
+            JiancaiExpandedCandidatesPanel(
+                candidateState = candidateState,
+                bridge = session.bridge,
+                isAsciiMode = session.currentUiState.isAsciiMode,
+                onCandidateSelect = onCandidateSelect,
+                onDelete = onDelete,
+                onClose = onClose,
+            )
+        }
     }
 }

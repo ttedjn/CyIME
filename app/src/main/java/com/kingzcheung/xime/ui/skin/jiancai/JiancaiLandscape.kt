@@ -1,9 +1,20 @@
 package com.kingzcheung.xime.ui.skin.jiancai
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlin.math.roundToInt
 
 internal val LocalJiancaiThumbLayout = staticCompositionLocalOf { false }
+
+// 横屏悬浮共用一层底色，切换面板时不再叠一层实色背景。
+@Composable
+internal fun jiancaiPanelBase() =
+    if (LocalJiancaiThumbLayout.current) Color.Transparent else JiancaiTokens.WindowBg
+
+@Composable
+internal fun jiancaiRailColor() = if (LocalJiancaiThumbLayout.current)
+    JiancaiTokens.KeySpecialBg.copy(alpha = JiancaiTokens.ThumbKeyAlpha) else JiancaiTokens.KeySpecialBg
 
 /** 横屏两手各五键。只放宽自动尺寸，不覆盖用户手动调节的宽度。 */
 internal fun jiancaiThumbWidth(host: Int, normal: Int, saved: Int): Int {

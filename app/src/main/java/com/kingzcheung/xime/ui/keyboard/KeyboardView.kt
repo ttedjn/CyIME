@@ -376,8 +376,7 @@ fun KeyboardView(
     val jiancaiPrefs = com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiPrefsState()
     val jiancaiSkinEnabled = jiancaiPrefs.enabled
     val jiancaiLandscapeWindow = jiancaiSkinEnabled && state.isFloatingMode && landscapeScreen
-    val thumbLayout = jiancaiLandscapeWindow && !state.handwritingExpanded &&
-        (keyboardState is KeyboardLayoutState.Chinese || keyboardState is KeyboardLayoutState.English)
+    val thumbLayout = jiancaiLandscapeWindow && !state.handwritingExpanded
     val jiancaiSession = com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiSkinSession(
         uiState = state,
         page = page,
@@ -506,7 +505,7 @@ fun KeyboardView(
         .splitGapCutout(splitKeyboardGap)
     val panelMaterial = Modifier.inheritKeyboardBackground(!state.handwritingExpanded)
     // 面板透出键盘本身的背景时（玻璃，或图片、渐变主题），面板下面的按键要挖掉；见 panelSeesKeyboardBackground。
-    val panelsSeeKeyboardBackground = panelSeesKeyboardBackground(inputPreferences.frostedGlass.enabled,
+    val panelsSeeKeyboardBackground = thumbLayout || panelSeesKeyboardBackground(inputPreferences.frostedGlass.enabled,
         themeScheme.keyboardBackground)
     // 全屏手写时表情、编辑(方向)等面板回到平时键盘的大小（11-05），不再铺满整个屏幕。
     val handwritingOverlaySlot = handwritingPanelSlot(state.handwritingExpanded, state.handwritingNormalHeightDp,
@@ -646,7 +645,7 @@ fun KeyboardView(
                             callbacks.onClearAssociation?.invoke()
                         }
                     }
-                    action == "hide_keyboard" -> callbacks.onHideKeyboard?.invoke()
+                    action == "hide_keyboard" -> if (!callbacks.readingLocked()) callbacks.onHideKeyboard?.invoke() else Unit
                     else -> callbacks.onToolbarEditingAction?.invoke(action)
                 }
             },
@@ -1356,6 +1355,9 @@ fun KeyboardView(
             val widthSwitch = if (state.isAsciiMode) null else state.schemaSwitches.firstOrNull { it.name == "full_shape" }
             val onClick: () -> Unit = when (item) {
                 is ToolbarButtonItem.Builtin -> when (item.button) {
+                    ToolbarButton.READING_LOCK -> callbacks.onToggleReadingLock?.let { toggle ->
+                        { toggle(); viewModel.closeOverlay() }
+                    } ?: return null
                     ToolbarButton.EMOJI -> ({ viewModel.toggleOverlay(OverlayRoute.Emoji) })
                     ToolbarButton.CLIPBOARD -> ({
                         // 从「常用语」直接切到「剪贴板」时，定位到「全部」（#874）。
@@ -1480,6 +1482,7 @@ fun KeyboardView(
             return ToolbarAction(item, onLongClick = openSettings, pressMenu = pressMenu, active = if (item is ToolbarButtonItem.Plugin)
                 item.action == "open_panel" && toolPanelOpenFor(state.toolPanelVisible, state.toolPanelPluginId, item.pluginId)
                 else item is ToolbarButtonItem.Builtin && when (item.button) {
+                ToolbarButton.READING_LOCK -> callbacks.readingLocked()
                 ToolbarButton.EDIT -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Edit
                 ToolbarButton.EMOJI -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Emoji
                 ToolbarButton.CLIPBOARD -> (page as? KeyboardPage.Overlay)?.route is OverlayRoute.Clipboard
@@ -2315,7 +2318,7 @@ fun KeyboardView(
                 effectiveCandidateBarState !is CandidateBarState.Idle &&
                 effectiveCandidateBarState !is CandidateBarState.ClipboardDisplay
             ScaledCandidateBar(candidateBarScaleState.floatValue) {
-            val jiancaiComposingBar = jiancaiSkinEnabled &&
+            val useJiancaiPreedit = jiancaiSkinEnabled &&
                 arrangePreview == null &&
                 !isHandwritingPage &&
                 !showHandwritingCandidates &&
@@ -2329,6 +2332,7 @@ fun KeyboardView(
                     cs.candidates.isNotEmpty() || cs.isComposing || cs.inputText.isNotEmpty() ||
                     cs.associationCandidates.isNotEmpty() || holdingBar)
 
+            val jiancaiComposingBar = useJiancaiPreedit && jiancaiPrefs.dualCandidateButtons
             val jiancaiHeldWords = if (holdingBar) {
                 (previousBar as? CandidateBarState.ChineseCandidates)?.candidates
                     ?: (previousBar as? CandidateBarState.AssociationOnly)?.candidates
@@ -2343,7 +2347,7 @@ fun KeyboardView(
                 val preeditCaret: Int
                 val canMoveLeft: Boolean
                 val canMoveRight: Boolean
-                if (jiancaiComposingBar && !candidatePageExpanded && activeEditFrame != null) {
+                if (useJiancaiPreedit && !candidatePageExpanded && activeEditFrame != null) {
                     val editorDisplay = com.kingzcheung.xime.rime.PreeditEditorText(
                         activeEditFrame.text,
                         activeEditFrame.automaticBreaks,
@@ -2352,7 +2356,7 @@ fun KeyboardView(
                     preeditCaret = editorDisplay.displayOffset(activeEditFrame.caret)
                     canMoveLeft = activeEditFrame.caret > 0
                     canMoveRight = activeEditFrame.caret < activeEditFrame.text.length
-                } else if (jiancaiComposingBar && !candidatePageExpanded) {
+                } else if (useJiancaiPreedit && !candidatePageExpanded) {
                     preeditText = cs.shownPreedit(state.inputProfile).ifEmpty { cs.inputText }
                     preeditCaret = preeditText.length
                     canMoveLeft = preeditText.isNotEmpty() && !state.isAsciiMode &&
@@ -2381,7 +2385,6 @@ fun KeyboardView(
                 }
                 com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreeditPopup(
                     preedit = preeditText,
-                    edgeInset = if (jiancaiLandscapeWindow) FloatingKeyboardCardCorner else 0.dp,
                     isEditing = activeEditFrame != null,
                     caretIndex = preeditCaret,
                     canMoveLeft = canMoveLeft,
@@ -3651,7 +3654,7 @@ fun KeyboardView(
                     LocalCandidateBarScale provides candidateBarScaleState.floatValue) {
                     // The closing curtain retains its content. A quick reopen must start a new list.
                     key(candidatePageOpening, state.inputSessionId) {
-                        if (jiancaiSkinEnabled && sentenceEdit == null && !showHandwritingCandidates && !isHandwritingPage) {
+                        if (jiancaiSkinEnabled && jiancaiPrefs.dualCandidateButtons && sentenceEdit == null && !showHandwritingCandidates && !isHandwritingPage) {
                             com.kingzcheung.xime.ui.skin.jiancai.JiancaiExpandedCandidatesSwitch(
                                 session = jiancaiSession,
                                 candidateState = candidateState,

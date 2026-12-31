@@ -934,6 +934,7 @@ internal object ThemeIcons {
                 ToolbarButton.CAPTION -> sageCaption
                 ToolbarButton.TRANSCRIBE -> sageTranscribe
                 ToolbarButton.SOUND -> sageSound
+                ToolbarButton.READING_LOCK -> if (active) sageLock else sageLockOpen
                 ToolbarButton.FLOATING -> sageFloating
                 ToolbarButton.ONE_HANDED -> sageOneHanded
                 ToolbarButton.GLASS -> sageGlass
@@ -964,6 +965,7 @@ internal object ThemeIcons {
                 ToolbarButton.CAPTION -> amberCaption
                 ToolbarButton.TRANSCRIBE -> amberTranscribe
                 ToolbarButton.SOUND -> amberSound
+                ToolbarButton.READING_LOCK -> if (active) amberLock else amberLockOpen
                 ToolbarButton.FLOATING -> amberFloating
                 ToolbarButton.ONE_HANDED -> amberOneHanded
                 ToolbarButton.GLASS -> amberGlass

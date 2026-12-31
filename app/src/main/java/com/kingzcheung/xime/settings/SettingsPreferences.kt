@@ -430,9 +430,15 @@ object SettingsPreferences {
         // 单手模式（12-12 加回）：12-11 版拿掉过这一项，已保存过的菜单再放回一次，紧跟悬浮；之后拿掉就不再放回。
         insertMenuItemOnce(context, toolbar, com.kingzcheung.xime.keyboard.ToolbarButton.ONE_HANDED.id,
             "quick_actions_one_handed_restored_1212", com.kingzcheung.xime.keyboard.ToolbarButton.FLOATING.id)
+        val lock = com.kingzcheung.xime.keyboard.ToolbarButton.READING_LOCK.id
+        val jiancai = isJiancaiSkinEnabled(context)
+        if (jiancai) insertMenuItemOnce(context, toolbar, lock, "quick_actions_reading_lock_inserted",
+            com.kingzcheung.xime.keyboard.ToolbarButton.FLOATING.id)
         val raw = getPrefs(context).getString(KEY_MENU_BUTTONS, null)
         val menu = raw?.split(",")?.filter { it.isNotEmpty() }
-            ?: com.kingzcheung.xime.keyboard.QuickActionLayout.defaultMenu(toolbar)
+            ?: com.kingzcheung.xime.keyboard.QuickActionLayout.defaultMenu(toolbar).let { defaults ->
+                if (jiancai && lock !in toolbar) listOf(lock) + defaults else defaults
+            }
         // 已放进底部按钮栏的不在菜单里重复出现（插件按钮、新开关「插进菜单一次」时可能撞上）。
         return com.kingzcheung.xime.keyboard.QuickActionLayout.normalize(toolbar, menu,
             if (isBottomRowEnabled(context)) savedBottomButtons(context) else emptyList()).menu

@@ -28,6 +28,9 @@ import androidx.compose.material.icons.outlined.KeyboardHide
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.kingzcheung.xime.ui.keyboard.LocalPreeditJoin
+import com.kingzcheung.xime.ui.keyboard.PreeditJoin
+import kotlin.math.roundToInt
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -132,7 +135,6 @@ private class CaretPinyinTextView(context: android.content.Context, dp: Float) :
 @Composable
 internal fun JiancaiPreeditPopup(
     preedit: String,
-    edgeInset: androidx.compose.ui.unit.Dp = 0.dp,
     isEditing: Boolean = false,
     caretIndex: Int = preedit.length,
     canMoveLeft: Boolean = false,
@@ -152,8 +154,7 @@ internal fun JiancaiPreeditPopup(
     val compactHeightPx = remember(density) { with(density) { 28.dp.roundToPx() } }
     val editHeightPx = remember(density) { with(density) { 40.dp.roundToPx() } }
     val activeHeightPx = if (isEditing) editHeightPx else compactHeightPx
-    // 拼音签和编辑条都接在卡片顶边的直线段内，避开左右圆角。
-    val insetPx = with(density) { edgeInset.roundToPx() }
+    val join = LocalPreeditJoin.current
 
     class PreeditPopupHolder(
         val popup: PopupWindow,
@@ -208,7 +209,7 @@ internal fun JiancaiPreeditPopup(
         }
     }
 
-    val holder = remember(context, compactHeightPx, editHeightPx, insetPx) {
+    val holder = remember(context, compactHeightPx, editHeightPx, join) {
         val dp = density.density
         val cornerPx = 6f * dp
         val btnW = (38f * dp).toInt()
@@ -220,8 +221,8 @@ internal fun JiancaiPreeditPopup(
         val compactBg = barBackground(JiancaiTokens.PanelBg.toArgb(), true)
         val editBg = android.graphics.drawable.LayerDrawable(
             arrayOf(
-                barBackground(0xFF232323.toInt(), insetPx > 0),
-                barBackground(JiancaiTokens.PanelBg.toArgb(), insetPx > 0),
+                barBackground(0xFF232323.toInt(), join != null),
+                barBackground(JiancaiTokens.PanelBg.toArgb(), join != null),
             ),
         ).apply {
             setLayerInset(1, 0, 0, 0, (0.75f * dp).toInt().coerceAtLeast(1))
@@ -413,6 +414,7 @@ internal fun JiancaiPreeditPopup(
 
     DisposableEffect(holder) {
         onDispose {
+            join?.value = PreeditJoin.None
             runCatching {
                 if (holder.popup.isShowing) holder.popup.dismiss()
             }
@@ -519,10 +521,9 @@ internal fun JiancaiPreeditPopup(
             .height(0.dp)
             .onPlaced { coords ->
                 val pos = coords.positionOnScreen()
-                val inset = insetPx.coerceAtMost(coords.size.width / 2)
-                val nextX = pos.x.toInt() + inset
-                val nextY = pos.y.toInt()
-                val nextW = coords.size.width - 2 * inset
+                val nextX = pos.x.roundToInt()
+                val nextY = pos.y.roundToInt()
+                val nextW = coords.size.width
                 val moved = !holder.hasAnchor || holder.anchorX != nextX || holder.anchorY != nextY || holder.anchorWidth != nextW
                 holder.anchorX = nextX
                 holder.anchorY = nextY
@@ -545,7 +546,14 @@ internal fun JiancaiPreeditPopup(
             },
     )
 
-    SideEffect { syncPopup() }
+    SideEffect {
+        syncPopup()
+        join?.value = when {
+            !showPreedit -> PreeditJoin.None
+            isEditing -> PreeditJoin.Full
+            else -> PreeditJoin.Left
+        }
+    }
 }
 
 /**
@@ -554,6 +562,32 @@ internal fun JiancaiPreeditPopup(
  * - 选词后等待联想候选的短暂空窗期（holdingBar）继续稳住当前简彩候选内容，绝不闪回原版 UI；
  * - 右上角点击直接关闭输入法。
  */
+@Composable
+internal fun JiancaiCandidateLabel(
+    word: String,
+    first: Boolean,
+    family: androidx.compose.ui.text.font.FontFamily,
+    composing: Boolean,
+    expanded: Boolean = false,
+) {
+    val marks = if (composing) com.kingzcheung.xime.ui.keyboard.LocalCorrectedCandidates.current[word] else null
+    val fullScheme = com.kingzcheung.xime.ui.keyboard.LocalCorrectionFullScheme.current
+    val reading = remember(marks, fullScheme) {
+        marks?.takeIf { it.isNotBlank() }?.let {
+            com.kingzcheung.xime.ui.keyboard.correctionAnnotatedString(it, JiancaiTokens.HintText, fullScheme)
+        }
+    }
+    androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(word, color = if (first) JiancaiTokens.CandidateFirst else JiancaiTokens.CandidateNormal,
+            fontSize = if (expanded) 18.sp else 19.sp, lineHeight = 22.sp, fontFamily = family,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (!reading.isNullOrEmpty()) {
+            Text(reading, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+    }
+}
+
 private class CandidateClickHolder(
     var bridge: JiancaiActionBridge,
     var hasCandidates: Boolean,
@@ -674,14 +708,7 @@ internal fun JiancaiCandidateBar(
                             .padding(horizontal = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = word,
-                            color = if (isFirst) JiancaiTokens.CandidateFirst else JiancaiTokens.CandidateNormal,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Normal,
-                            fontFamily = fontFamily,
-                            maxLines = 1,
-                        )
+                        JiancaiCandidateLabel(word, isFirst, fontFamily, composing = hasCandidates)
                     }
                 }
             }

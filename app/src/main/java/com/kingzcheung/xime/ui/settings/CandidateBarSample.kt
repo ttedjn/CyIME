@@ -24,6 +24,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.HighlightOff
+import androidx.compose.material.icons.outlined.KeyboardHide
+import com.kingzcheung.xime.ui.skin.jiancai.JiancaiTokens
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -225,7 +227,8 @@ internal fun GlyphText(
  */
 @Composable
 internal fun CandidateModeCard(
-    mode: com.kingzcheung.xime.settings.CandidateRightKey,
+    // null 是简彩独立双按钮，不写入原生的三种模式。
+    mode: com.kingzcheung.xime.settings.CandidateRightKey?,
     name: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -238,7 +241,7 @@ internal fun CandidateModeCard(
     androidx.compose.material3.Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth()
-            .testTag("candidate-right-key:${mode.name.lowercase()}")
+            .testTag("candidate-right-key:${mode?.name?.lowercase() ?: "jiancai"}")
             .semantics { this.selected = selected }
             .then(if (selected) Modifier.border(2.dp, primary, RoundedCornerShape(16.dp))
                 else if (standalone) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
@@ -253,6 +256,7 @@ internal fun CandidateModeCard(
                     color = if (selected) primary else onSurface, maxLines = 1)
                 // 11-25 他：默认适合三键导航；右侧收起也是给全面屏这种返回不好按的。两张全面屏的卡用后半句分开。
                 val tag = when (mode) {
+                    null -> "展开和收起分开操作"
                     com.kingzcheung.xime.settings.CandidateRightKey.EXPAND -> "适合三键导航"
                     com.kingzcheung.xime.settings.CandidateRightKey.CLOSE -> "适合全面屏手势"
                     com.kingzcheung.xime.settings.CandidateRightKey.HIDE -> "适合全面屏，随时收键盘"
@@ -264,6 +268,19 @@ internal fun CandidateModeCard(
                 androidx.compose.material3.RadioButton(selected = selected, onClick = null)
             }
             when (mode) {
+                null -> {
+                    Row(Modifier.fillMaxWidth().height(44.dp).background(JiancaiTokens.PanelBg, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        androidx.compose.material3.Text("测试", color = JiancaiTokens.CandidateFirst)
+                        androidx.compose.material3.Text("测是　侧视　侧室", Modifier.weight(1f), maxLines = 1,
+                            color = JiancaiTokens.CandidateNormal)
+                        Icon(Icons.Filled.KeyboardArrowDown, null, tint = JiancaiTokens.TextPrimary)
+                        Icon(Icons.Outlined.KeyboardHide, null, tint = JiancaiTokens.TextPrimary)
+                    }
+                    CandidateModeCaption("下箭头", "展开或收起候选，联想时点 × 关闭")
+                    CandidateModeCaption("键盘键", "随时收起键盘")
+                }
                 com.kingzcheung.xime.settings.CandidateRightKey.EXPAND -> {
                     CandidateBarSample(Icons.AutoMirrored.Filled.KeyboardArrowLeft, Icons.Filled.KeyboardArrowDown)
                     CandidateModeCaption("左边 ‹", "取消输入、关掉联想")

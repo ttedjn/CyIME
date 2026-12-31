@@ -97,8 +97,8 @@ internal class JiancaiActionBridge(
     fun clearAll() = sendKey("clear_all")
 
     /** F3: 收起键盘 */
-    fun hideKeyboard() {
-        callbacks.onHideKeyboard?.invoke()
+    fun hideKeyboard(fromSwipe: Boolean = false) {
+        if (!fromSwipe || !callbacks.readingLocked()) callbacks.onHideKeyboard?.invoke()
     }
 
     /** F76: 剪贴板历史 */

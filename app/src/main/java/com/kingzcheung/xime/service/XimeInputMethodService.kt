@@ -533,6 +533,24 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private val jiancaiShowMotion = com.kingzcheung.xime.ui.skin.jiancai.JiancaiShowMotion()
     /** Between onWindowShown and onWindowHidden; the stall watchdog runs only then. */
     private var imeWindowShown = false
+    internal val readingLock = KeyboardReadingLock()
+
+    private fun restoreReadingKeyboard() {
+        val ticket = readingLock.hidden() ?: return
+        val editor = currentInputEditorInfo
+        val connection = currentInputConnection
+        mainHandler.post {
+            if (imeWindowShown || isInputViewShown) return@post
+            val sameEditor = editor != null && editor === currentInputEditorInfo &&
+                connection != null && connection === currentInputConnection && currentInputStarted &&
+                !directBootLocked && !uiState.value.isVoiceMode && !hardwareGamePassthrough &&
+                (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive &&
+                !(getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
+            if (readingLock.shouldRestore(ticket, sameEditor, android.os.SystemClock.uptimeMillis())) {
+                requestShowSelf(0)
+            }
+        }
+    }
     /**
      * 键盘开着按电源键熄屏，系统不走 onWindowHidden，键盘一直算「显示」（平板 12-14 实测）。剪贴板同步找电脑、
      * 连不上时重试和寻找附近电脑、相册新截图监听都只看「键盘显示」，熄屏后会接着跑。熄屏时按收起处理，亮屏
@@ -541,6 +559,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      */
     private val screenStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) readingLock.release()
             if (!imeWindowShown) return
             val on = when (intent?.action) {
                 Intent.ACTION_SCREEN_ON -> true
@@ -3962,7 +3981,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 dockAtEdge = docksAtEdge,
                                 positionLocked = state.hardwareOptions.lockPosition || fixedEdge != null,
                                 samsungBottomBar = false,
-                                onHideKeyboard = { requestHideSelf(0) },
+                                onHideKeyboard = { readingLock.release(); requestHideSelf(0) },
                                 capsLock = hardwareCapsLockState.value,
                                 backgroundColor = cardBg,
                                 surface = hardwareSurface,
@@ -4835,7 +4854,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 分体两半贴住左右边：宽度占满、无水平偏移；保存的非分体宽度不受影响。
         // 九键分体也一样（高度仍按九键自己的尺寸保护，只把宽度放到整屏）。
         if (split || splitFullWidthActive(state, floating)) return protected.copy(width = availableWidthDp, offsetX = 0)
-        if (floating && landscape && activeProfile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.ALPHABETIC &&
+        if (floating && landscape &&
             SettingsPreferences.isJiancaiSkinEnabled(this)) {
             val thumbWidth = com.kingzcheung.xime.ui.skin.jiancai.jiancaiThumbWidth(availableWidthDp, protected.width, savedWidth)
             val travel = (availableWidthDp - thumbWidth) / 2
@@ -5404,6 +5423,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) readingLock.release()
         if (directBootLocked && !promoteFromDirectBootIfUnlocked("onKeyDown", rebindActiveEditor = true)) {
             return super.onKeyDown(keyCode, event)
         }
@@ -5951,6 +5971,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private var typingInApp: String? = null
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        if (!restarting) readingLock.release()
         if (directBootLocked && !promoteFromDirectBootIfUnlocked("onStartInput")) {
             super.onStartInput(attribute, restarting)
             directBootInputView?.updateEditorInfo(attribute)
@@ -6953,6 +6974,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         EnterKeyAction.label(editorInfo.imeOptions, appSend = SettingsPreferences.isEnterSendsEnabled(this))
 
     override fun onFinishInput() {
+        readingLock.release()
         if (directBootLocked) {
             super.onFinishInput()
             return
@@ -7095,6 +7117,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onWindowHidden() {
+        if (imeWindowShown && readingLock.active) restoreReadingKeyboard()
         jiancaiShowMotion.stop()
         if (directBootLocked) {
             super.onWindowHidden()
@@ -8014,6 +8037,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onDestroy() {
+        readingLock.release()
         jiancaiShowMotion.stop()
         ImeServiceLiveness.alive = false
         cancelDirectBootUnlock?.invoke()
@@ -8090,6 +8114,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
     
     internal fun hideKeyboard() {
+        readingLock.release()
         if (collapseScreenKeyboardToHardwareToolbar()) return
         // 语音听写中：收起成底部悬浮条，语音继续（仿 Gboard），不结束本次听写。
         if (collapseToVoicePill(VoiceSessionEnd.COLLAPSE_BUTTON)) return

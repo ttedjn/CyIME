@@ -660,6 +660,7 @@ internal fun JiancaiKeyCap(
     visualPadding: PaddingValues = JiancaiTokens.KeyPadding,
     longPressTimeoutMillis: Long? = null,
     showHints: Boolean = true,
+    customLabel: (@Composable () -> Unit)? = null,
 ) {
     val view = LocalView.current
     val sharedPreview = LocalJiancaiPreview.current
@@ -858,6 +859,10 @@ internal fun JiancaiKeyCap(
         contentAlignment = Alignment.Center,
     ) {
         if (qwertyLetter) return@Box
+        if (customLabel != null) {
+            customLabel()
+            return@Box
+        }
         val fontFamily = if (centerLabel.length == 1 && centerLabel[0] in '0'..'9') FontFamily.SansSerif else rememberJiancaiFont()
         Box(
             modifier = Modifier

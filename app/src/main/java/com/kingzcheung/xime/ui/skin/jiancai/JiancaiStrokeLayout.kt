@@ -89,7 +89,7 @@ internal fun JiancaiStrokeLayout(
                         .fillMaxHeight()
                         .padding(JiancaiTokens.KeyPadding)
                         .clip(RoundedCornerShape(JiancaiTokens.KeyCornerRadius))
-                        .background(JiancaiTokens.KeySpecialBg),
+                        .background(jiancaiRailColor()),
                 ) {
                     Column(
                         modifier = Modifier
@@ -287,7 +287,7 @@ internal fun JiancaiStrokeLayout(
                 upText = "收起",
                 leftText = "换行",
                 onTap = { onKeyPress("enter") },
-                onUp = { bridge.hideKeyboard() },
+                onUp = { bridge.hideKeyboard(fromSwipe = true) },
                 onLeft = { bridge.newline() },
                 onPress = { bridge.pressSound("enter") },
                 onRelease = { bridge.releaseSound("enter") },

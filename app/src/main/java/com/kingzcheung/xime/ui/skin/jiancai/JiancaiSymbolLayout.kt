@@ -83,7 +83,7 @@ internal fun JiancaiSymbolLayout(
     Row(
         modifier = modifier
             .fillMaxSize()
-            .background(JiancaiTokens.WindowBg)
+            .background(jiancaiPanelBase())
             .padding(horizontal = 4.dp, vertical = 3.dp),
     ) {
         // 左侧栏（153）：分类列表 + 左下角锁定键
@@ -94,7 +94,7 @@ internal fun JiancaiSymbolLayout(
                     .weight(3.8f)
                     .padding(JiancaiTokens.KeyPadding)
                     .clip(RoundedCornerShape(JiancaiTokens.KeyCornerRadius))
-                    .background(JiancaiTokens.KeySpecialBg),
+                    .background(jiancaiRailColor()),
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),

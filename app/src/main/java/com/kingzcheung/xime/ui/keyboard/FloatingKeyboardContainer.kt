@@ -127,6 +127,10 @@ internal fun filledSidesCardShape(touchesLeft: Boolean, touchesRight: Boolean, r
 internal val LocalKeyboardCardTopCorner = compositionLocalOf { FloatingKeyboardCardCorner }
 
 // 只在可移动的悬浮卡片内提供，工具栏和底栏共享位移、边界、锁定和松手保存。
+internal enum class PreeditJoin { None, Left, Full }
+internal val LocalPreeditJoin = compositionLocalOf<androidx.compose.runtime.MutableState<PreeditJoin>?> { null }
+private val JoinedLeftShape = FloatingKeyboardCardShape.copy(topStart = androidx.compose.foundation.shape.CornerSize(0.dp))
+
 internal val LocalFloatingToolbarMove = compositionLocalOf<Modifier?> { null }
 
 @Composable
@@ -608,6 +612,7 @@ internal fun FloatingKeyboardContainer(
         )
         val floatingHostView = androidx.compose.ui.platform.LocalView.current
         val floatingCardLoc = remember { IntArray(2) }
+        val preeditJoin = remember { mutableStateOf(PreeditJoin.None) }
         Box(
             modifier = cardPlacement
                 // 按未旋转的矩形上报；触摸区由后台按角度转过去。
@@ -627,7 +632,16 @@ internal fun FloatingKeyboardContainer(
                     rotationZ = previewRotationState?.value ?: restingRotation
                 }
                 .splitJoinCard(splitJoin)
-                .clip(if (forceFlatTop) FixedKeyboardBottomRoundedShape else FloatingKeyboardCardShape)
+                .graphicsLayer {
+                    clip = true
+                    shape = when {
+                        forceFlatTop -> FixedKeyboardBottomRoundedShape
+                        !toolbarMoveHandle -> FloatingKeyboardCardShape
+                        preeditJoin.value == PreeditJoin.Full -> FixedKeyboardBottomRoundedShape
+                        preeditJoin.value == PreeditJoin.Left -> JoinedLeftShape
+                        else -> FloatingKeyboardCardShape
+                    }
+                }
                 // 边框和长按进度画在透明度图层外面：键盘调得再透明，进度也看得清。
                 .floatingLockOutline(geometryLocked, lockSweep, highlightColor, lockNudge)
                 .graphicsLayer {
@@ -704,6 +718,7 @@ internal fun FloatingKeyboardContainer(
                             fontScale = density.fontScale * fontScaleFactor),
                         LocalFloatingContentScale provides contentScale,
                         LocalFloatingBackgroundBleed provides backgroundBleed,
+                        LocalPreeditJoin provides preeditJoin.takeIf { toolbarMoveHandle },
                         LocalFloatingToolbarMove provides moveGesture.takeIf { toolbarMoveHandle && previewRect == null },
                         LocalFloatingKeyboardRotation provides restingRotation,
                         LocalKeyDragSpace provides dragSpace,

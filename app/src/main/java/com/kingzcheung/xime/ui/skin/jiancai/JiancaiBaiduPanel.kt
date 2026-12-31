@@ -51,7 +51,7 @@ internal fun JiancaiBaiduPanel(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(JiancaiTokens.WindowBg)
+            .background(jiancaiPanelBase())
             .padding(horizontal = 4.dp, vertical = 3.dp),
     ) {
         // 行 1：全选 | 复制 | 剪切 | 粘贴

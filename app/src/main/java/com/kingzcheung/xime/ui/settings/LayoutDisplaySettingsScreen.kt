@@ -798,16 +798,30 @@ private fun LayoutDisplayPage(
             // 去掉「按压高亮」、两边都能拉（「左右拉」），以及第三张卡「收键盘」（= 1.15.103，同一个样子）。
             if (page == "candidates") item {
                 Column {
+                val skinPrefs = com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreferences
+                var dualButtons by remember(jiancaiActive) {
+                    mutableStateOf(jiancaiActive && skinPrefs.dualCandidateButtons(context))
+                }
                 SettingsSection(title = "候选栏按钮", content = {
                     // 锚点名「候选栏右边的键」留着不显示，给搜索和「左右滑展开候选」锁定说明里的跳转用。
                     Column(Modifier.settingsSearchAnchor("候选栏右边的键").fillMaxWidth()
                         .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (jiancaiActive) {
+                            CandidateModeCard(null, "简彩双按钮", dualButtons, onClick = {
+                                skinPrefs.setDualCandidateButtons(context, true)
+                                dualButtons = true
+                            })
+                        }
                         // 11-25 他：「顺序不对」——默认、经典在前，后加的「右侧收起」放最后。
                         for (mode in listOf(com.kingzcheung.xime.settings.CandidateRightKey.EXPAND,
                             com.kingzcheung.xime.settings.CandidateRightKey.CLOSE,
                             com.kingzcheung.xime.settings.CandidateRightKey.HIDE)) {
-                            CandidateModeCard(mode, candidateRightKeyName(mode), rightKey == mode, onClick = {
+                            CandidateModeCard(mode, candidateRightKeyName(mode), !dualButtons && rightKey == mode, onClick = {
+                                if (dualButtons) {
+                                    skinPrefs.setDualCandidateButtons(context, false)
+                                    dualButtons = false
+                                }
                                 // 「收键盘」「经典」右边不放 ▾/▴，展开只能靠滑，所以一并打开左右滑；选回「默认」时恢复成原来的样子。
                                 SettingsPreferences.setCandidateRightKey(context, mode)
                                 rightKey = SettingsPreferences.candidateRightKey(context)
@@ -820,6 +834,7 @@ private fun LayoutDisplayPage(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
+                    if (dualButtons) return@SettingsSection
                     // 11-23 他选：左右滑单独一个开关，「默认」也能滑（▾/▴ 照旧在）；默认关。「收键盘」「经典」靠它展开，锁成开着。
                     CandidateSwitchRow("左右滑展开候选", "滑至末尾后继续拖动可展开，向左或向右滑动可收起", swipeExpand, {
                         swipeExpand = it
@@ -891,7 +906,7 @@ private fun LayoutDisplayPage(
                     // 「候选栏按钮按压高亮」去掉（11-24 他：关着按下去也亮，有没有都一样）。按下时照旧有默认的高亮。
                 })
                 // 效果图卡片下面那一行小字。选了「收键盘」「经典」时开关上已经写着为什么锁住，不再重复。
-                if (rightKey == com.kingzcheung.xime.settings.CandidateRightKey.EXPAND) {
+                if (!dualButtons && rightKey == com.kingzcheung.xime.settings.CandidateRightKey.EXPAND) {
                     GlyphText("默认关闭。开启后仍保留右侧的 ▾ 按钮。", Modifier.padding(start = 4.dp, top = 8.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
