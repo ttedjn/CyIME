@@ -27,6 +27,7 @@
   - `JiancaiCandidateBar.kt`：双态 `JiancaiPreeditPopup`（常规打字为 `28.dp` 紧凑圆角小签 + 铅笔图标，点击编辑展开为百度风格 `40.dp` 全宽深色条 + `CaretPinyinTextView` 竖线光标 + `<`/`>` 光标微调按钮）；横向候选栏去协程抖动与去逐项 `clip`/ripple 分配，接入长按候选词回调（仅组词候选）
   - `JiancaiExpandedCandidatesPanel.kt`：展开候选词网格面板
   - `JiancaiVoiceOverlay.kt`：`withFrameNanos` 驱动的 60/90/120Hz 声波浮层（待机呼吸、涟漪扩散、平滑取消过渡，零逐帧重组）
+  - `JiancaiLandscape.kt`：横屏悬浮 26 键的默认宽度、中缝和双 G 排列，`JiancaiLandscapeTest.kt` 和 `JiancaiLandscapeTouchTest.kt` 覆盖宽度、分组和两个 G 键的点按。
   - `JiancaiQwertyLayout.kt`：26 键（英文 `ShiftMode.OFF` 时切换小写字母显示，Shift/Caps 或中文显示大写字母）
   - `JiancaiT9Layout.kt`：9 键（音节列表改用轻量 `Column + verticalScroll`，`@Immutable JiancaiT9DigitKey` 缓存回调，空格下沉 `candidateState` 读取，接入自定义侧栏）
   - `JiancaiNumberLayout.kt` / `JiancaiStrokeLayout.kt`：接入 `SideSymbolTarget.NUMBER` / `STROKE` 自定义侧栏（未自定义保留简彩默认，长短语单行省略并完整上屏）
@@ -72,7 +73,7 @@
 | `app/src/main/java/com/kingzcheung/xime/clipboard/ClipboardBoard.kt` | 自动预览行数使用实际行高，原版 23 sp，简彩雾蓝灰与暖灰 24 sp |
 | `app/src/test/java/com/kingzcheung/xime/ui/keyboard/ClipboardPanelExpansionTest.kt`、`ui/menubar/ClipboardFeedbackTest.kt` | 剪贴板全屏尺寸、Gemini 预留高度条件、扩容时的拖动坐标、返回、收起、反馈、全文阅读和长文本分段测试 |
 | `app/src/main/java/com/kingzcheung/xime/service/ImeWindowInsets.kt` | 新增 `resolveHostDisplayHeightPx()`，横屏过滤残留竖屏长边同时保留 DeX 外接屏兼容 |
-| `app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt` | 全屏剪贴板显示与触摸范围，固定剪贴板容器按宿主和拖动状态预留高度；窗口显示、隐藏、重建与销毁时管理简彩回弹补偿；新增 `plainClipboardTextForPaste()`；在 `loadDarkModePreference()`、Compose 根节点与窗口刷新 3 处统一调用 `resolveHostDisplayHeightPx()` 修复横屏首开悬浮键盘偏大 |
+| `app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt` | 全屏剪贴板显示与触摸范围，固定剪贴板容器按宿主和拖动状态预留高度；窗口显示、隐藏、重建与销毁时管理简彩回弹补偿；新增 `plainClipboardTextForPaste()`；在 `loadDarkModePreference()`、Compose 根节点与窗口刷新 3 处统一调用 `resolveHostDisplayHeightPx()` 修复横屏首开悬浮键盘偏大；按简彩横屏字母布局计算悬浮默认宽度 |
 | `app/src/test/java/com/kingzcheung/xime/service/EditorPasteTest.kt` | 新增 2 项测试覆盖包名缓存直粘与图片/空剪贴板回落 |
 | `app/src/main/java/com/kingzcheung/xime/settings/CellDictionaryStore.kt`、`viewmodel/CellDictionaryViewModel.kt`、`ui/settings/CellDictionarySettingsScreen.kt` | 本地词库置顶并可重命名，按 ID 保存名称，保留启用状态。精确合计拼音、英文、笔画和混合词，性能估算仅用拼音条数 |
 | `app/src/test/java/com/kingzcheung/xime/settings/CellDictionaryTest.kt` | 校验重命名、重新导入、状态及分类计数，内置词表测试兼容 CRLF |
@@ -91,6 +92,9 @@
 
 - 小窗四角沿用悬浮卡片圆角。按住工具栏的四向箭头即可移动，松手保存位置，轻点显示四角调节标记。按编辑按钮的标识匹配，调整工具栏顺序后仍然有效。
 - 底部拖条仍可移动、长按锁定或解锁。锁定时两个入口都不能移动。竖屏和固定键盘仍点击四向箭头打开编辑面板。
+
+- 横屏悬浮 26 键默认宽度取屏宽的 72%（自动增宽上限 640 dp），不覆盖已保存宽度。三排按 QWERT / YUIOP、ASDFG / GHJKL、移位键与 ZXCV / BNM 与删除键分开，两个 G 复用同一键定义。中缝随可用宽度缩小，键区不足 360 dp 时恢复整排。空格连续，保留光标滑动。
+- `KeyboardView.kt`、`JiancaiTheme.kt` 和 `JiancaiSpaceAndDelete.kt` 仅降低底板、键帽和阴影的不透明度，字母和角标亮度不变。`JiancaiCandidateBar.kt` 将横屏悬浮拼音签和编辑条的锚点内收一个圆角，避免底边悬空。
 
 ## 键盘弹出回弹实测
 

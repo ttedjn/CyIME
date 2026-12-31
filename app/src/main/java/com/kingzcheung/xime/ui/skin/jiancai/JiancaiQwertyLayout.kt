@@ -62,6 +62,9 @@ private val ROW2_SPECS = listOf(
     JiancaiQwertyKeySpec("l", "？", "‘", enUp = "?", enDown = "'"),
 )
 
+// 两个 G 共享同一份字母和滑动定义，各自持有独立的按压状态。
+private val THUMB_HOME_ROW = jiancaiThumbHomeRow(ROW2_SPECS)
+
 private val ROW3_SPECS = listOf(
     JiancaiQwertyKeySpec("z", "%", "全选", bottomActionLabel = "全选", bottomActionId = "select_all"),
     JiancaiQwertyKeySpec("x", "{", "剪切", bottomActionLabel = "剪切", bottomActionId = "cut"),
@@ -128,6 +131,7 @@ internal fun JiancaiQwertyLayout(
             .fillMaxSize()
             .padding(horizontal = 4.dp, vertical = 3.dp),
     ) {
+        val thumbs = if (LocalJiancaiThumbLayout.current) jiancaiThumbRows(maxWidth.value) else null
         val rowHeightDp = maxHeight / 4
         val showHints = prefs.showSwipeHints && rowHeightDp >= 42.dp
         val showPressBubble = prefs.showPressBubble
@@ -136,7 +140,8 @@ internal fun JiancaiQwertyLayout(
         Column(modifier = Modifier.fillMaxSize()) {
             // 第 1 行：Q ~ P（10 键等宽 104）
             Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                ROW1_SPECS.forEach { spec ->
+                ROW1_SPECS.forEachIndexed { index, spec ->
+                    if (thumbs != null && index == 5) Spacer(Modifier.weight(thumbs.gap * 104f))
                     JiancaiQwertyLetterKey(
                         spec = spec,
                         isAsciiMode = isAsciiMode,
@@ -153,8 +158,10 @@ internal fun JiancaiQwertyLayout(
 
             // 第 2 行：A ~ L（两侧缩进 30，9 键各 109，共 1041）
             Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                Spacer(modifier = Modifier.weight(30f))
-                ROW2_SPECS.forEach { spec ->
+                Spacer(Modifier.weight(thumbs?.let { it.indent * 109f } ?: 30f))
+                val homeRow = if (thumbs != null) THUMB_HOME_ROW else ROW2_SPECS
+                homeRow.forEachIndexed { index, spec ->
+                    if (thumbs != null && index == 5) Spacer(Modifier.weight(thumbs.middleGap * 109f))
                     JiancaiQwertyLetterKey(
                         spec = spec,
                         isAsciiMode = isAsciiMode,
@@ -167,7 +174,7 @@ internal fun JiancaiQwertyLayout(
                         modifier = Modifier.weight(109f).then(letterCursor),
                     )
                 }
-                Spacer(modifier = Modifier.weight(30f))
+                Spacer(Modifier.weight(thumbs?.let { it.indent * 109f } ?: 30f))
             }
 
             // 第 3 行：Shift/Esc(139) + Z~M(7×109) + Backspace(138)
@@ -181,10 +188,11 @@ internal fun JiancaiQwertyLayout(
                     morphOnComposing = prefs.composingMorphLeftKeys,
                     cycleOnTap = prefs.shiftCycleOnTap,
                     onKeyPress = onKeyPress,
-                    modifier = Modifier.weight(139f),
+                    modifier = Modifier.weight(if (thumbs != null) 109f else 139f),
                 )
 
-                ROW3_SPECS.forEach { spec ->
+                ROW3_SPECS.forEachIndexed { index, spec ->
+                    if (thumbs != null && index == 4) Spacer(Modifier.weight(thumbs.gap * 109f))
                     JiancaiQwertyLetterKey(
                         spec = spec,
                         isAsciiMode = isAsciiMode,
@@ -199,7 +207,7 @@ internal fun JiancaiQwertyLayout(
                 }
 
                 JiancaiDeleteKey(
-                    modifier = Modifier.weight(138f),
+                    modifier = Modifier.weight(if (thumbs != null) 218f else 138f),
                     onDelete = remember(onKeyPress) { { onKeyPress("delete") } },
                     onLeft = remember(bridge) { { bridge.clearAll() } },
                     onUp = remember(bridge) { { bridge.selectAll() } },
@@ -251,7 +259,7 @@ internal fun JiancaiQwertyLayout(
                 )
 
                 JiancaiSpaceKey(
-                    modifier = Modifier.weight(327f),
+                    modifier = Modifier.weight(327f + (thumbs?.gap ?: 0f) * 104f),
                     isEnglish = isAsciiMode,
                     onTap = remember(onKeyPress) { { onKeyPress("space") } },
                     onSwipeUp = remember(isAsciiMode, bridge) {

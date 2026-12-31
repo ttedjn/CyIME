@@ -375,6 +375,9 @@ fun KeyboardView(
     val kbKey = KeysConfigHelper.getKeyboardKeyConfig()
     val jiancaiPrefs = com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiPrefsState()
     val jiancaiSkinEnabled = jiancaiPrefs.enabled
+    val jiancaiLandscapeWindow = jiancaiSkinEnabled && state.isFloatingMode && landscapeScreen
+    val thumbLayout = jiancaiLandscapeWindow && !state.handwritingExpanded &&
+        (keyboardState is KeyboardLayoutState.Chinese || keyboardState is KeyboardLayoutState.English)
     val jiancaiSession = com.kingzcheung.xime.ui.skin.jiancai.rememberJiancaiSkinSession(
         uiState = state,
         page = page,
@@ -495,7 +498,8 @@ fun KeyboardView(
     val contentModifier = if (state.handwritingExpanded) previewModifier else motionIsolation.then(previewModifier)
     // 背景单独一段：悬浮时在卡片里往下画到拖动条底（bleedBottomOut/In），整张卡片一张图。
     val contentPaint = if (state.handwritingExpanded) null else if (jiancaiSkinEnabled) {
-        Modifier.background(keyboardBgColor).splitGapCutout(splitKeyboardGap)
+        Modifier.background(if (thumbLayout) keyboardBgColor.copy(alpha = .68f) else keyboardBgColor)
+            .splitGapCutout(splitKeyboardGap)
     } else Modifier
         .keyboardBackground(themeScheme.keyboardBackground, state.isDarkTheme, keyboardBgColor,
             imageSlot = backgroundImageSlot)
@@ -556,6 +560,7 @@ fun KeyboardView(
     val handwritingDeleteGuard = remember { booleanArrayOf(false) }
     val penControlKeyBounds = remember { PenControlKeyBounds() }
     CompositionLocalProvider(
+        com.kingzcheung.xime.ui.skin.jiancai.LocalJiancaiThumbLayout provides thumbLayout,
         LocalInlineQuickActionEditor provides inlineEditor,
         LocalSpaceVoiceLock provides spaceVoiceLock,
         LocalKeyGapLightVoice provides gapLightVoice,
@@ -745,7 +750,6 @@ fun KeyboardView(
         // 调节键盘时底部留白在被拖动改高度，不当移光标区。
         val bottomLiftCursorOn = inputPreferences.bottomLiftCursor && !resizeActive && !state.isFloatingMode
 
-    val jiancaiLandscapeWindow = jiancaiSkinEnabled && state.isFloatingMode && landscapeScreen
     FloatingKeyboardContainer(
         isFloatingMode = state.isFloatingMode,
         opacity = keyboardLayerOpacity,
@@ -2377,6 +2381,7 @@ fun KeyboardView(
                 }
                 com.kingzcheung.xime.ui.skin.jiancai.JiancaiPreeditPopup(
                     preedit = preeditText,
+                    edgeInset = if (jiancaiLandscapeWindow) FloatingKeyboardCardCorner else 0.dp,
                     isEditing = activeEditFrame != null,
                     caretIndex = preeditCaret,
                     canMoveLeft = canMoveLeft,

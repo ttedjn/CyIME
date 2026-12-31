@@ -97,6 +97,8 @@ internal object JiancaiTokens {
     val KeySpecialTop = Color(0xFF272727)
     val KeyPressedBg = Color(0xFF574ED5)
     val KeyShadow = Color(0xAA000000)
+    val ThumbShadow = Color.Black.copy(alpha = .14f)
+    const val ThumbKeyAlpha = .56f
 
     val NormalKeyBrush: Brush = Brush.verticalGradient(listOf(KeyNormalTop, KeyNormalBg))
     val SpecialKeyBrush: Brush = Brush.verticalGradient(listOf(KeySpecialTop, KeySpecialBg))
@@ -822,6 +824,7 @@ internal fun JiancaiKeyCap(
 
     val cornerPx = with(density) { cornerRadius.toPx() }
     val shadowOffsetPx = with(density) { 1.5.dp.toPx() }
+    val translucent = LocalJiancaiThumbLayout.current
     val baseBrush = if (isSpecialKey) JiancaiTokens.SpecialKeyBrush else JiancaiTokens.NormalKeyBrush
     val clipShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
@@ -836,7 +839,7 @@ internal fun JiancaiKeyCap(
             .graphicsLayer()
             .drawBehind {
                 drawRoundRect(
-                    color = JiancaiTokens.KeyShadow,
+                    color = if (translucent) JiancaiTokens.ThumbShadow else JiancaiTokens.KeyShadow,
                     topLeft = Offset(0f, shadowOffsetPx),
                     size = size,
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
@@ -844,6 +847,7 @@ internal fun JiancaiKeyCap(
                 val active = ownPressedState.value || isHighlighted
                 drawRoundRect(
                     brush = if (active) JiancaiTokens.PressedKeyBrush else baseBrush,
+                    alpha = if (translucent && !active) JiancaiTokens.ThumbKeyAlpha else 1f,
                     size = size,
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
                 )

@@ -140,6 +140,7 @@ internal fun JiancaiSpaceKey(
 
     val cornerPx = with(density) { cornerRadius.toPx() }
     val shadowOffsetPx = with(density) { 1.5.dp.toPx() }
+    val translucent = LocalJiancaiThumbLayout.current
     val restBrush = if (isSpecialKey) JiancaiTokens.SpecialKeyBrush else JiancaiTokens.NormalKeyBrush
     val clipShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
@@ -268,7 +269,7 @@ internal fun JiancaiSpaceKey(
             .graphicsLayer()
             .drawBehind {
                 drawRoundRect(
-                    color = JiancaiTokens.KeyShadow,
+                    color = if (translucent) JiancaiTokens.ThumbShadow else JiancaiTokens.KeyShadow,
                     topLeft = Offset(0f, shadowOffsetPx),
                     size = size,
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
@@ -280,6 +281,7 @@ internal fun JiancaiSpaceKey(
                         pressedState.value -> JiancaiTokens.PressedKeyBrush
                         else -> restBrush
                     },
+                    alpha = if (translucent && !pressedState.value && !voiceHoldActive) JiancaiTokens.ThumbKeyAlpha else 1f,
                     size = size,
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
                 )
@@ -395,6 +397,7 @@ internal fun JiancaiDeleteKey(
 
     val cornerPx = with(density) { cornerRadius.toPx() }
     val shadowOffsetPx = with(density) { 1.5.dp.toPx() }
+    val translucent = LocalJiancaiThumbLayout.current
     val clipShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
     Box(
@@ -488,13 +491,14 @@ internal fun JiancaiDeleteKey(
             .graphicsLayer()
             .drawBehind {
                 drawRoundRect(
-                    color = JiancaiTokens.KeyShadow,
+                    color = if (translucent) JiancaiTokens.ThumbShadow else JiancaiTokens.KeyShadow,
                     topLeft = Offset(0f, shadowOffsetPx),
                     size = size,
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
                 )
                 drawRoundRect(
                     brush = if (pressedState.value) JiancaiTokens.PressedKeyBrush else JiancaiTokens.SpecialKeyBrush,
+                    alpha = if (translucent && !pressedState.value) JiancaiTokens.ThumbKeyAlpha else 1f,
                     size = size,
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
                 )

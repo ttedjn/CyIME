@@ -4834,7 +4834,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         )
         // 分体两半贴住左右边：宽度占满、无水平偏移；保存的非分体宽度不受影响。
         // 九键分体也一样（高度仍按九键自己的尺寸保护，只把宽度放到整屏）。
-        return if (split || splitFullWidthActive(state, floating)) protected.copy(width = availableWidthDp, offsetX = 0) else protected
+        if (split || splitFullWidthActive(state, floating)) return protected.copy(width = availableWidthDp, offsetX = 0)
+        if (floating && landscape && activeProfile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.ALPHABETIC &&
+            SettingsPreferences.isJiancaiSkinEnabled(this)) {
+            val thumbWidth = com.kingzcheung.xime.ui.skin.jiancai.jiancaiThumbWidth(availableWidthDp, protected.width, savedWidth)
+            val travel = (availableWidthDp - thumbWidth) / 2
+            return protected.copy(width = thumbWidth, offsetX = protected.offsetX.coerceIn(-travel, travel))
+        }
+        return protected
     }
 
     /** Both the restore operation and its preview resolve the saved fixed geometry here. */

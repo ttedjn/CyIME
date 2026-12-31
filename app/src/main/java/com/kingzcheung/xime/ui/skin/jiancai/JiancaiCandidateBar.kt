@@ -132,6 +132,7 @@ private class CaretPinyinTextView(context: android.content.Context, dp: Float) :
 @Composable
 internal fun JiancaiPreeditPopup(
     preedit: String,
+    edgeInset: androidx.compose.ui.unit.Dp = 0.dp,
     isEditing: Boolean = false,
     caretIndex: Int = preedit.length,
     canMoveLeft: Boolean = false,
@@ -151,6 +152,8 @@ internal fun JiancaiPreeditPopup(
     val compactHeightPx = remember(density) { with(density) { 28.dp.roundToPx() } }
     val editHeightPx = remember(density) { with(density) { 40.dp.roundToPx() } }
     val activeHeightPx = if (isEditing) editHeightPx else compactHeightPx
+    // 拼音签和编辑条都接在卡片顶边的直线段内，避开左右圆角。
+    val insetPx = with(density) { edgeInset.roundToPx() }
 
     class PreeditPopupHolder(
         val popup: PopupWindow,
@@ -205,19 +208,20 @@ internal fun JiancaiPreeditPopup(
         }
     }
 
-    val holder = remember(context, compactHeightPx, editHeightPx) {
+    val holder = remember(context, compactHeightPx, editHeightPx, insetPx) {
         val dp = density.density
         val cornerPx = 6f * dp
         val btnW = (38f * dp).toInt()
         val maxCompactScrollPx = (240f * dp).toInt()
-        val compactBg = GradientDrawable().apply {
-            setColor(JiancaiTokens.PanelBg.toArgb())
-            cornerRadii = floatArrayOf(cornerPx, cornerPx, cornerPx, cornerPx, 0f, 0f, 0f, 0f)
+        fun barBackground(color: Int, rounded: Boolean) = GradientDrawable().apply {
+            setColor(color)
+            if (rounded) cornerRadii = floatArrayOf(cornerPx, cornerPx, cornerPx, cornerPx, 0f, 0f, 0f, 0f)
         }
+        val compactBg = barBackground(JiancaiTokens.PanelBg.toArgb(), true)
         val editBg = android.graphics.drawable.LayerDrawable(
             arrayOf(
-                GradientDrawable().apply { setColor(0xFF232323.toInt()) },
-                GradientDrawable().apply { setColor(JiancaiTokens.PanelBg.toArgb()) },
+                barBackground(0xFF232323.toInt(), insetPx > 0),
+                barBackground(JiancaiTokens.PanelBg.toArgb(), insetPx > 0),
             ),
         ).apply {
             setLayerInset(1, 0, 0, 0, (0.75f * dp).toInt().coerceAtLeast(1))
@@ -515,9 +519,10 @@ internal fun JiancaiPreeditPopup(
             .height(0.dp)
             .onPlaced { coords ->
                 val pos = coords.positionOnScreen()
-                val nextX = pos.x.toInt()
+                val inset = insetPx.coerceAtMost(coords.size.width / 2)
+                val nextX = pos.x.toInt() + inset
                 val nextY = pos.y.toInt()
-                val nextW = coords.size.width
+                val nextW = coords.size.width - 2 * inset
                 val moved = !holder.hasAnchor || holder.anchorX != nextX || holder.anchorY != nextY || holder.anchorWidth != nextW
                 holder.anchorX = nextX
                 holder.anchorY = nextY
