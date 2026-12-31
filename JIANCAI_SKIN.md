@@ -63,14 +63,14 @@
 | `app/src/main/java/com/kingzcheung/xime/service/ImeSchemaController.kt` | 简彩开启且非内部/终端输入框时，纯文本剪贴板直接 `commitPastedText`（解决未授剪贴板权限延迟与微信失效） |
 | `app/src/main/java/com/kingzcheung/xime/platform/AndroidPlatform.kt` | 登记 Android 10 候选栏弹窗屏幕定位能力 |
 | `app/src/main/java/com/kingzcheung/xime/service/VoiceKeyboardContainer.kt` | 弹出时短暂调整绘制位置，保持布局坐标 |
-| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/ClipboardPanelExpansion.kt`、`ClipboardPanelGeometry.kt` | 全屏浏览临时状态、返回处理和可用高度，保留普通上拉比例 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/ClipboardPanelExpansion.kt`、`ClipboardPanelGeometry.kt` | 全屏浏览临时状态、返回处理和可用高度，保留普通上拉比例。Gemini 图片输入框在剪贴板收起高度时延后预留拖动空间，首次上拉以容器底边为坐标原点 |
 | `app/src/main/java/com/kingzcheung/xime/ui/menubar/ClipboardBoardView.kt` | 剪贴板全屏/还原按钮、简彩配色、图片预览斜纹开关与单条全文入口 |
 | `app/src/main/java/com/kingzcheung/xime/ui/menubar/ClipboardReader.kt` | 新增普通文字全文阅读层，支持选取、复制、编辑、整条粘贴和字号记忆（`jiancai_reader_size`）。敏感记录不提供入口 |
 | `app/build-logic/tasks-offline-translate.gradle.kts` | Release 单独准备已核验的 arm64 翻译库并校验 APK 内容 |
 | `app/src/main/java/com/kingzcheung/xime/clipboard/ClipboardBoard.kt` | 自动预览行数使用实际行高，原版 23 sp，简彩雾蓝灰与暖灰 24 sp |
-| `app/src/test/java/com/kingzcheung/xime/ui/keyboard/ClipboardPanelExpansionTest.kt`、`ui/menubar/ClipboardFeedbackTest.kt` | 剪贴板全屏尺寸、返回、收起、反馈、全文阅读和长文本分段测试 |
+| `app/src/test/java/com/kingzcheung/xime/ui/keyboard/ClipboardPanelExpansionTest.kt`、`ui/menubar/ClipboardFeedbackTest.kt` | 剪贴板全屏尺寸、Gemini 预留高度条件、扩容时的拖动坐标、返回、收起、反馈、全文阅读和长文本分段测试 |
 | `app/src/main/java/com/kingzcheung/xime/service/ImeWindowInsets.kt` | 新增 `resolveHostDisplayHeightPx()`，横屏过滤残留竖屏长边同时保留 DeX 外接屏兼容 |
-| `app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt` | 全屏剪贴板显示与触摸范围；窗口显示、隐藏、重建与销毁时管理简彩回弹补偿；新增 `plainClipboardTextForPaste()`；在 `loadDarkModePreference()`、Compose 根节点与窗口刷新 3 处统一调用 `resolveHostDisplayHeightPx()` 修复横屏首开悬浮键盘偏大 |
+| `app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt` | 全屏剪贴板显示与触摸范围，固定剪贴板容器按宿主和拖动状态预留高度；窗口显示、隐藏、重建与销毁时管理简彩回弹补偿；新增 `plainClipboardTextForPaste()`；在 `loadDarkModePreference()`、Compose 根节点与窗口刷新 3 处统一调用 `resolveHostDisplayHeightPx()` 修复横屏首开悬浮键盘偏大 |
 | `app/src/test/java/com/kingzcheung/xime/service/EditorPasteTest.kt` | 新增 2 项测试覆盖包名缓存直粘与图片/空剪贴板回落 |
 | `app/src/main/java/com/kingzcheung/xime/settings/CellDictionaryStore.kt`、`viewmodel/CellDictionaryViewModel.kt`、`ui/settings/CellDictionarySettingsScreen.kt` | 本地词库置顶并可重命名，按 ID 保存名称，保留启用状态。精确合计拼音、英文、笔画和混合词，性能估算仅用拼音条数 |
 | `app/src/test/java/com/kingzcheung/xime/settings/CellDictionaryTest.kt` | 校验重命名、重新导入、状态及分类计数，内置词表测试兼容 CRLF |
@@ -80,7 +80,7 @@
 
 ## 1.16.14 合并核验
 
-- 上游提交 `bd4631c52`。固定模式普通剪贴板沿用上游预留拖动高度，全屏时改用简彩覆盖方案。保留小米竖屏回弹补偿、手写防误触、彩色工具栏与上游语音就绪图标。
+- 上游提交 `bd4631c52`。固定模式普通剪贴板默认沿用上游预留拖动高度，全屏时改用简彩覆盖方案。Google 应用和 Gemini 中声明接收图片的输入框，普通剪贴板打开时维持键盘原高，开始上拉或展开后才预留高度，避免切到无法接收图片的全屏输入框。保留小米竖屏回弹补偿、手写防误触、彩色工具栏与上游语音就绪图标。
 - 常用语从工具栏进入，用户自行决定是否从「我的短语」导入。无需自动迁移或清理原短语。
 - 新导入文本词库优先使用文件名，重复导入保留已有名称。精确合计拼音、英文、笔画和中英混合词条，拼音性能估算仍只看拼音。已安装词库可从更多菜单查看各类条数、搜索词条或拼音，最多显示 50 条。
 - 核对官方 APK 签名与摘要后更新下载地址。1.16.14 和 1.16.13 的 arm64 翻译库 SHA-256 相同。严禁提交个人备份、测试词表或安装包。

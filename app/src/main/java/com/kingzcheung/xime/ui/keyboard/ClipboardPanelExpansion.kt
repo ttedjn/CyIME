@@ -16,6 +16,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.CoroutineScope
@@ -182,17 +183,20 @@ internal fun rememberClipboardPanelExpansion(
     return panel
 }
 
-/** Header dragging uses root coordinates inside the stable IME container to avoid per-frame JNI & window-move jitter. */
+/** 用根视图底边跟踪拖动，兼容首次上拉才增高的容器，无需逐帧查询屏幕坐标。 */
 internal fun Modifier.clipboardPanelExpandGesture(): Modifier = composed {
     val panel = LocalClipboardPanelExpansion.current
     if (panel == null || LocalClipboardFullscreen.current?.value == true) this else {
         val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
-        onGloballyPositioned { coordinates[0] = it }.pointerInput(panel) {
-            fun rootY(localY: Float): Float? = coordinates[0]
-                ?.takeIf { it.isAttached }?.localToRoot(Offset(0f, localY))?.y?.div(density)
+        val root = LocalView.current
+        onGloballyPositioned { coordinates[0] = it }.pointerInput(panel, root) {
+            fun dragY(localY: Float): Float? = coordinates[0]
+                ?.takeIf { it.isAttached }?.localToRoot(Offset(0f, localY))?.let {
+                    clipboardDragY(it.y, root.height, density)
+                }
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                val startY = rootY(down.position.y) ?: return@awaitEachGesture
+                val startY = dragY(down.position.y) ?: return@awaitEachGesture
                 // Keep the samples before touch slop too: a short flick may have only
                 // one move left after activation, which is insufficient for velocity fitting.
                 val velocity = VelocityTracker().apply { addPosition(down.uptimeMillis, Offset(0f, startY)) }
@@ -203,11 +207,11 @@ internal fun Modifier.clipboardPanelExpandGesture(): Modifier = composed {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         if (change.isConsumed) break
                         change.historical.forEach { sample ->
-                            rootY(sample.position.y)?.let { hy ->
+                            dragY(sample.position.y)?.let { hy ->
                                 velocity.addPosition(sample.uptimeMillis, Offset(0f, hy))
                             }
                         }
-                        val y = rootY(change.position.y) ?: break
+                        val y = dragY(change.position.y) ?: break
                         velocity.addPosition(change.uptimeMillis, Offset(0f, y))
                         if (!dragging && change.pressed && abs(y - startY) > viewConfiguration.touchSlop / density) {
                             panel.beginDrag(startY)

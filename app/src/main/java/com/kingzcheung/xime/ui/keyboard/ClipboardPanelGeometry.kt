@@ -11,6 +11,14 @@ internal fun clipboardPanelCanExpand(page: KeyboardPage, resizing: Boolean, comp
             it is OverlayRoute.ClipboardTranslate || it is OverlayRoute.ToolbarCustomize
     }
 
+// Gemini 的图片输入框会因 IME 容器提前增高而切换到只收文字的全屏编辑器。
+internal fun deferClipboardHostExpansion(
+    page: KeyboardPage, packageName: String?, mimeTypes: Array<out String>?,
+    moving: Boolean, collapsed: Boolean,
+): Boolean = collapsed && !moving && (page as? KeyboardPage.Overlay)?.route is OverlayRoute.Clipboard &&
+    (packageName == "com.google.android.googlequicksearchbox" || packageName == "com.google.android.apps.bard") &&
+    mimeTypes?.any { it.startsWith("image/", ignoreCase = true) || it == "*/*" } == true
+
 /** 独立于上拉的 80% 上限。系统栏、工具栏和底部按钮只扣一次。 */
 internal fun clipboardFullscreenHeight(host: Int, physical: Int, statusBar: Int, reserved: Int): Int =
     (minOf(host, physical - statusBar.coerceAtLeast(0)) - reserved.coerceAtLeast(0)).coerceAtLeast(1)
@@ -128,6 +136,10 @@ internal const val CLIPBOARD_SEARCH_MIN_RESULTS = 120
  */
 internal fun clipboardSearchExtraHeight(visible: Boolean, resultsHeight: Int, inline: Boolean = false): Int =
     if (!visible) 0 else resultsHeight + clipboardSearchPanelHeight(inline)
+
+/** 固定键盘从底边向上扩容。以底边为零点，容器增高不会算成手指下移。 */
+internal fun clipboardDragY(rootY: Float, rootHeight: Int, density: Float): Float =
+    (rootY - rootHeight) / density
 
 /** Use screen coordinates: resizing the IME moves the toolbar's local coordinate origin. */
 internal class ClipboardPanelDrag(

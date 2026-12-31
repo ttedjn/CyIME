@@ -17,6 +17,34 @@ class ClipboardPanelExpansionTest {
     private val main = KeyboardPage.Main(MainType.FULL)
     private fun overlay(route: OverlayRoute) = KeyboardPage.Overlay(route, emptyList(), main)
 
+    @Test fun onlyIdleGeminiImageClipboardDefersHostGrowth() {
+        val google = "com.google.android.googlequicksearchbox"
+        fun defer(pkg: String? = google, types: Array<String>? = arrayOf("image/*"),
+                  moving: Boolean = false, collapsed: Boolean = true,
+                  page: KeyboardPage = overlay(OverlayRoute.Clipboard(0))) =
+            deferClipboardHostExpansion(page, pkg, types, moving, collapsed)
+
+        assertTrue(defer())
+        assertTrue(defer("com.google.android.apps.bard", arrayOf("text/plain", "image/png")))
+        assertTrue(defer(types = arrayOf("*/*"), page = overlay(OverlayRoute.Clipboard(1))))
+        assertFalse(defer(moving = true))
+        assertFalse(defer(collapsed = false))
+        assertFalse(defer(types = null))
+        assertFalse(defer(types = arrayOf("text/*")))
+        assertFalse(defer("other.app"))
+        assertFalse(defer(null))
+        assertFalse(defer(page = overlay(OverlayRoute.ToolbarCustomize)))
+    }
+
+    @Test fun firstUpwardDragTracksFingerAcrossDeferredHostResize() {
+        val start = clipboardDragY(70f, 955, 3f)
+        val drag = ClipboardPanelDrag(ClipboardPanelBounds(300, 720), 300f, start)
+        // 容器向上增加 1259 px，手指先静止，再上移 150 px。
+        assertEquals(300f, drag.heightAt(clipboardDragY(1329f, 2214, 3f)), .001f)
+        assertEquals(350f, drag.heightAt(clipboardDragY(1179f, 2214, 3f)), .001f)
+        assertEquals(350f, drag.heightAt(clipboardDragY(-80f, 955, 3f)), .001f)
+    }
+
     @Test fun fullscreenUsesSafeHeightWithoutOverwritingPulledSize() {
         val bounds = clipboardPanelBounds(280, 800, 60)
         val pulled = bounds.pulled(.5f)

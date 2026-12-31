@@ -80,6 +80,7 @@ import com.kingzcheung.xime.ui.keyboard.rememberClipboardFullscreen
 import com.kingzcheung.xime.ui.keyboard.LocalClipboardFullscreen
 import com.kingzcheung.xime.ui.keyboard.clipboardPanelBounds
 import com.kingzcheung.xime.ui.keyboard.clipboardPanelCanExpand
+import com.kingzcheung.xime.ui.keyboard.deferClipboardHostExpansion
 import com.kingzcheung.xime.ui.keyboard.rememberClipboardPanelExpansion
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -3518,6 +3519,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 val clipboardFixedExpandable = !fullBoard && clipboardExpansion != null && clipboardExpansion.canExpand &&
                     !state.isFloatingMode && !handwritingExpanded && !state.showKeyboardResize &&
                     !state.isCompact && !state.voiceCollapsed
+                // 只推迟预留空白，保留同一个可拖动布局，避免手势中途替换节点。
+                val preExpandClipboardHost = clipboardFixedExpandable && !deferClipboardHostExpansion(
+                    page, currentInputEditorInfo?.packageName, currentInputEditorInfo?.contentMimeTypes,
+                    clipboardInMotion, clipboardExpansion.contentHeight == clipboardExpansion.collapsedHeight,
+                )
                 // 浮动只收窄宽度，不再压缩按键行高或带入普通模式的底部留白。
                 // 固定模式剪贴板拖动期间只将已停稳端点 contentHeight 传给 kbState，
                 // 中间每像素高度变化仅在布局与绘制阶段读取，避免每帧触发全键盘重组。
@@ -3624,7 +3630,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         val totalDp = when {
                             fullBoard -> contentHeight + contentBottomPaddingDp + activeBottomDp
                             handwritingExpanded || state.showKeyboardResize || state.isCompact || state.voiceCollapsed || state.isFloatingMode -> effectiveScreenH
-                            clipboardFixedExpandable -> ((clipboardExpansion?.expandedHeight ?: contentHeight) + floatingDragBarHeight + overlayPanelExtra +
+                            preExpandClipboardHost -> ((clipboardExpansion?.expandedHeight ?: contentHeight) + floatingDragBarHeight + overlayPanelExtra +
                                 contentBottomPaddingDp + activeBottomDp).coerceAtMost(effectiveScreenH)
                             else -> contentHeight + contentBottomPaddingDp + activeBottomDp
                         }
@@ -3653,7 +3659,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             }
                             val wasClipboardMoving = clipboardPanelMoving
                             clipboardPanelMoving = clipboardInMotion
-                            clipboardHostPreExpanded = clipboardFixedExpandable
+                            clipboardHostPreExpanded = preExpandClipboardHost
                             keyboardContainer.updateHeight(totalDp)
                             currentEffectiveKeyboardHeight = if (state.isFloatingMode) floatingCardContentHeight + overlayPanelExtra
                                 else if (state.isCompact) HARDWARE_CANDIDATE_BAR_HEIGHT
