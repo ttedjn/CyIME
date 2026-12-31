@@ -248,7 +248,7 @@ class SetupGuideEffectGateTest {
             "candidate_text_size" to LiveAt("ui/keyboard/CandidateCommentVisibility.kt", "\"candidate_text_size\"", true),
             "sound_enabled" to LiveAt("service/FeedbackManager.kt", "\"sound_enabled\"", true),
             "haptic_mode" to LiveAt("service/FeedbackManager.kt", "\"haptic_mode\"", true),
-            "delete_skips_association" to LiveAt("service/ImeKeyRouter.kt", "isDeleteSkipsAssociation", false),
+            "delete_skips_association" to LiveAt("service/ImeKeyRouter.kt", "effectiveDeleteSkipsAssociation", false),
             SettingsPreferences.KEY_STT_AUTO_PUNCTUATION to LiveAt("service/VoiceRecognitionHandler.kt", "isSttAutoPunctuation", false),
         )
         /** 只是记账、键盘不读的键（写明为什么）。 */

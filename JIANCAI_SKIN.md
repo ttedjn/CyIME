@@ -15,6 +15,7 @@
 - **皮肤资产**：`app/src/main/assets/skins/jiancai/`（`font.ttf`、30 张 `icons/*.png`、字母图集 `en26d_n.png` / `en26dd_n.png`）
 - **图标资产**：`docs/icon_jiancai.png`、`app/src/main/res/drawable-nodpi/jiancai_launcher_full.png`、`mipmap-anydpi-v26/jiancai_launcher.xml`、`mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/jiancai_launcher.png`、`values/colors_jiancai.xml`
 - **皮肤代码**：`app/src/main/java/com/kingzcheung/xime/ui/skin/jiancai/`
+  - `JiancaiTemplate.kt`、`JiancaiTemplatePlugins.kt`、`JiancaiTemplateCard.kt`：首次设置时可选的简彩预设、插件准备和首屏卡片。
   - `JiancaiPreferences.kt` / `JiancaiSettingsSection.kt`：独立 `jiancai_*` 偏好域（总开关、彩色工具栏、点按气泡、滑动角标、长按空格语音、退格跳过联想、Shift 点按循环、输入态左侧键变形）与设置页 3 卡片布局及 `JiancaiTakeoverBanner`
   - `JiancaiClipboard.kt`：简彩剪贴板局部配色，雾蓝灰（默认）、暖灰、跟随原版。设置与搜索接入 `jiancai_clipboard_theme` 和独立图片斜纹开关 `jiancai_clipboard_hatch`（默认开启）。关闭简彩后恢复原版显示。
   - `JiancaiShowMotion.kt`：小米 Android 11+ 竖屏固定键盘弹出回弹补偿，识别到 HyperOS 4 时默认开启。独立开关 `jiancai_show_rebound`，按实际绘制时间补偿弹出末段。尝试将不透明窗口底边下移，按实测越界量抵消卡片位移。补边随 decor 布局变化贴底，结束时一并移除监听和补边。日志 JiancaiShow 记录绘制幅度和实际/请求越界量。
@@ -33,6 +34,7 @@
   - `JiancaiNumberLayout.kt` / `JiancaiStrokeLayout.kt`：接入 `SideSymbolTarget.NUMBER` / `STROKE` 自定义侧栏（未自定义保留简彩默认，长短语单行省略并完整上屏）
   - `JiancaiSymbolLayout.kt` / `JiancaiBaiduPanel.kt` / `JiancaiKeyboardHost.kt`：符号网格、快捷编辑 + 小数字复合面板与布局调度宿主（假名/注音/合并 14 键/全屏手写回落原生）
 - **新增测试与脚本**：
+  - `JiancaiTemplateTest.kt`：向导首屏选择、配置读回、手势、资源目录、内置包和插件失败隔离。
   - `JiancaiShowMotionTest.kt`：侧边栏搜索弹出后窗口变高、缩回，以及关闭后再次显示时补边监听与尺寸隔离。
   - 简彩测试目录下的 JiancaiCursorTest.kt 和 JiancaiLetterGestureTest.kt：相对步数、拖动换向、整盘手势共存、角标与松手防误输入。
   - `app/src/test/java/com/kingzcheung/xime/ui/skin/jiancai/JiancaiPreferencesAndBridgeTest.kt`
@@ -43,6 +45,8 @@
 
 | 文件 | 改动摘要 |
 | --- | --- |
+| `app/src/main/java/com/kingzcheung/xime/ui/settings/SetupWizardScreen.kt` | 普通版首屏增加可选简彩卡片，方案准备完成后再处理简彩部署，保留系统启用和切换 |
+| `app/src/test/java/com/kingzcheung/xime/model/SetupGuideEffectGateTest.kt` | 退格跳过联想检查指向 ImeKeyRouter 当前使用的 effectiveDeleteSkipsAssociation |
 | `.gitattributes` | 内置词库强制 LF，确保 Windows 打包后的字节与 `store/dictionaries/index.json` 中的摘要一致 |
 | `app/build.gradle.kts` | `splits.abi` 仅打包 `arm64-v8a`（移除重复 `ndk.abiFilters`）；无 `keystore.properties` 时回落本机 `debug.keystore` 并注入 `SELF_SIGNER_SHA256`（开启 v1+v2） |
 | `app/src/main/AndroidManifest.xml` | 仅将默认 `<application>` (`icon`/`roundIcon`) 与 `IconOriginal` 改为 `@mipmap/jiancai_launcher` |
@@ -103,6 +107,13 @@
 - 数字面板的 5 在开启滑动提示时标明四向输出。沿用原来的映射和手势，其他数字键不增加标记。
 - `ToolbarButton.kt` 与 `SettingsPreferences.kt` 接入「锁定」，简彩已保存的菜单只补入一次，可拖入工具栏或移出。经 `KeyboardCallbacks.kt`、`ImeKeyboardCallbacks.kt` 连到 `service/KeyboardReadingLock.kt`。仅作用于当前输入会话，屏蔽简彩的滑动收起。应用隐藏键盘时，仅在原编辑器仍有效且屏幕已解锁的情况下请求恢复，连续拒绝时停止。点右侧收起键、结束输入、熄屏均解除。和底部拖条的悬浮位置锁定互相独立。
 - `JiancaiReadingTest.kt` 覆盖小签和编辑条的圆角像素、纠错提示与点击索引、5 键标记、菜单排序、锁定恢复和主动取消。`CandidateRightKeySettingTest.kt` 分别测试简彩双按钮和原生三种模式。设置 `CYIME_RENDER_OUT` 后可输出候选与数字键的组件渲染图。
+
+## 首次设置里的简彩模板
+
+- 只在普通版首次向导点「一键应用简彩」时写入。未选时照常走设备推荐，升级已完成设置的手机不自动套用。模板属于显式批量设置，原版偏好的默认值和单独的皮肤总开关保持原状。应用后仍可在设置中修改。
+- 维护时只允许逐项列出可移植的偏好、内置方案和公开资源 ID。禁止将手机导出的原始配置、WebDAV、插件凭据、短语、配对信息、词库、学习记录、截图、剪贴板内容、硬件标识或运行日志放入模板或提交。系统权限仍由 Android 控制。
+- 固定键盘按新设备屏宽分桶，横屏保留悬浮尺寸。首次准备结束后再设置全拼与九键方案、应用模糊音并重新部署。部署成功才清除待处理标记。插件与模型互相独立，模型复用 DefaultModelInstaller，遵循计费网络限制。翻译走内置市场索引和校验，Windows 剪贴板走自带安装包，均保留已安装的兼容版本。插件开关不等于开启剪贴板同步。
+- 跟进上游时用 `--tests "*JiancaiTemplateTest" --tests "*SetupGuide*Test" --tests "*SetupWizard*Test"` 核对设置键名、手势存储、模型 ID 与内置插件文件。设置 `CYIME_RENDER_OUT` 可输出 `jiancai-wizard.png`。不要为验证首装而清除已有手机数据。
 
 ## 键盘弹出回弹实测
 

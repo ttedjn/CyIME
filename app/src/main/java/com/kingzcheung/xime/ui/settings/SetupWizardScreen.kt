@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.runtime.*
+import com.kingzcheung.xime.ui.skin.jiancai.JiancaiTemplate
+import com.kingzcheung.xime.ui.skin.jiancai.JiancaiTemplateCard
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -140,6 +142,8 @@ fun SetupWizardScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var applyingTemplate by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var templateApplied by remember { mutableStateOf(JiancaiTemplate.isApplied(context)) }
     var status by remember { mutableStateOf(SetupStatus()) }
     var attempt by remember { mutableIntStateOf(0) }
     // 后台线程写的重试原因单独放一个状态：status 由主线程每 500ms 整体改写，混写会互相覆盖。
@@ -195,6 +199,7 @@ fun SetupWizardScreen(
                 RimeConfigHelper.prepareAutomatically(context) { message ->
                     preparationDetail = message.takeIf { "重试" in it }
                 }
+                JiancaiTemplate.finishPreparation(context)
                 // 用方案文件里的名字（小鹤双拼等），和「语言与方案」页一致；读不到才退回内置名或 ID。
                 val names = SchemaManager.discoverSchemas(context).associate { it.schemaId to it.name }
                 // 双拼的 14 键版本是组合配置（双拼 × 14 键），不单独列一项。
@@ -203,6 +208,11 @@ fun SetupWizardScreen(
                 }
             }
             preparationDetail = null
+            // 选择模板时，首轮准备可能刚好已经读过方案列表。
+            if (templateApplied && JiancaiTemplate.needsPreparation(context)) {
+                attempt++
+                return@LaunchedEffect
+            }
             status = status.copy(preparing = false, schemas = schemas,
                 error = if (schemas.isEmpty()) "请至少启用一个输入方案" else null)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
@@ -243,6 +253,24 @@ fun SetupWizardScreen(
         }
     }
     if (visible) SetupWizardContent(
+        templateBusy = applyingTemplate,
+        templateApplied = templateApplied,
+        template = {
+            if (!com.kingzcheung.xime.BuildConfig.ELDER) {
+                JiancaiTemplateCard(
+                    busy = applyingTemplate, applied = templateApplied,
+                    onStart = { applyingTemplate = true },
+                    onDone = {
+                        templateApplied = it
+                        applyingTemplate = false
+                        if (!status.preparing && JiancaiTemplate.needsPreparation(context)) {
+                            status = status.copy(preparing = true)
+                            attempt++
+                        }
+                    },
+                )
+            }
+        },
         status = status.copy(detail = preparationDetail.takeIf { status.preparing }),
         progress = progress,
         stepElapsedMs = if (progress.stepStartedAt > 0) now - progress.stepStartedAt else now - preparingSince,
@@ -296,11 +324,15 @@ internal fun SetupWizardContent(
     onRestart: () -> Unit = {},
     showSkipDetection: Boolean = false,
     onSkipDetection: () -> Unit = {},
+    templateBusy: Boolean = false,
+    templateApplied: Boolean = false,
+    template: @Composable () -> Unit = {},
 ) {
     Scaffold(topBar = { TopAppBar(title = { Text("设置向导") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).settingsVerticalScroll()
             .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            template()
             Text("按顺序完成下面三项，即可开始输入。", style = MaterialTheme.typography.bodyLarge)
             SetupCard(1, "启用 CyIME", status.imeEnabled,
                 if (status.imeEnabled) "已启用" else "待启用") {
@@ -340,9 +372,9 @@ internal fun SetupWizardContent(
                     else -> Text(status.schemas.joinToString(" · "))
                 }
                 // 老人包不出下一页（按设备推荐配置）。
-                if (!com.kingzcheung.xime.BuildConfig.ELDER) Text("用全拼、双拼还是五笔，26 键、14 键还是九键，完成后下一页会问你。",
+                if (!templateApplied && !com.kingzcheung.xime.BuildConfig.ELDER) Text("用全拼、双拼还是五笔，26 键、14 键还是九键，完成后下一页会问你。",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = onSchemas, enabled = !status.preparing) { Text("选择其他方案(可选)") }
+                TextButton(onClick = onSchemas, enabled = !templateBusy && !status.preparing) { Text("选择其他方案(可选)") }
             }
             SetupCard(3, "切换到 CyIME", status.imeEnabled && status.imeSelected,
                 if (status.imeEnabled && status.imeSelected) "已切换" else "待切换") {
@@ -364,13 +396,13 @@ internal fun SetupWizardContent(
                         color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Button(onClick = onFinish, enabled = status.complete, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = onFinish, enabled = !templateBusy && status.complete, modifier = Modifier.fillMaxWidth()) {
                 Text(if (status.complete) "开始使用" else "完成三项后即可开始使用")
             }
             if (showSkipDetection) {
                 Text("部分设备无法读取启用状态。若已在系统设置中启用 CyIME 且可正常输入，可跳过此步骤。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = onSkipDetection, modifier = Modifier.fillMaxWidth()) { Text("跳过检测并开始使用") }
+                TextButton(onClick = onSkipDetection, enabled = !templateBusy, modifier = Modifier.fillMaxWidth()) { Text("跳过检测并开始使用") }
             }
         }
     }
