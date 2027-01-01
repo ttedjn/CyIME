@@ -92,6 +92,14 @@
 - 新导入文本词库优先使用文件名，重复导入保留已有名称。精确合计拼音、英文、笔画和中英混合词条，拼音性能估算仍只看拼音。已安装词库可从更多菜单查看各类条数、搜索词条或拼音，最多显示 50 条。
 - 核对官方 APK 签名与摘要后更新下载地址。1.16.14 和 1.16.13 的 arm64 翻译库 SHA-256 相同。严禁提交个人备份、测试词表或安装包。
 
+## 退格与按键反馈
+
+- `JiancaiSpaceAndDelete.kt` 与 `ui/keyboard/RepeatingKeyGesture.kt` 将每次连删的按下回调和动作放在同一个 `keyboard/RepeatInput.kt` 上下文。简彩退格点按高亮至少 70 ms，松手照常停止删除。
+- `service/ImeKeyRouter.kt` 与 `service/XimeInputMethodService.kt` 只根据已有光标和选区状态判断正文开头，不额外读取宿主文字。队列忙、等待引擎、拼音删空触及正文边界、已知光标到头和松手后的连删不补响、不补振。宿主没有报告光标时保留反馈。
+- `service/FeedbackManager.kt` 在音频线程限制长按退格的播放频率，间隔随速度档位变化，最短 90 ms。`service/HardwareKeySound.kt` 说明实体键盘重复退格沿用相同间隔。`service/ImeKeyboardCallbacks.kt` 在抬手时结束连删振动计时，独立点按仍逐次反馈，尊重按键音和振动开关。
+- `service/KeyFeedbackType.kt` 和 `JiancaiQwertyLayout.kt` 让清空键使用删除音。普通返回键不变。`JiancaiCandidateBar.kt` 和 `JiancaiExpandedCandidatesPanel.kt` 的选词、联想反馈只交给服务层一次。
+- 回归测试见 `service/DeleteSoundTest.kt`、`service/FeedbackManagerTest.kt`。
+
 ## 简彩横屏悬浮键盘
 
 - 小窗四角沿用悬浮卡片圆角。按住工具栏的四向箭头即可移动，松手保存位置，轻点显示四角调节标记。按编辑按钮的标识匹配，调整工具栏顺序后仍然有效。

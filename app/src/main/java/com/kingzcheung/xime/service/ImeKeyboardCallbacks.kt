@@ -175,8 +175,10 @@ internal fun rememberImeKeyboardCallbacks(
                 if (key == "space") service.sessionController.onSpaceDown()
             },
             onKeyRelease = { key ->
+                val type = KeyFeedbackType.fromKey(key)
+                if (type == KeyFeedbackType.DELETE) service.feedbackManager.endDeletePress()
                 if (key == "space") service.sessionController.onSpaceReleased()
-                service.feedbackManager.hapticFeedback(view, keyUp = true, type = KeyFeedbackType.fromKey(key))
+                service.feedbackManager.hapticFeedback(view, keyUp = true, type = type)
             },
             onCandidateSelect = { index ->
                 service.keyRouter.selectCandidate(index)

@@ -589,7 +589,6 @@ internal fun JiancaiCandidateLabel(
 }
 
 private class CandidateClickHolder(
-    var bridge: JiancaiActionBridge,
     var hasCandidates: Boolean,
     var hasAssociation: Boolean,
     var onCandidateSelect: (Int) -> Unit,
@@ -627,9 +626,8 @@ internal fun JiancaiCandidateBar(
     }
     val hasAssociation = associationWords.isNotEmpty()
     val clickHolder = remember {
-        CandidateClickHolder(bridge, hasCandidates, hasAssociation, onCandidateSelect, onCandidateLongClick, onAssociationSelect)
+        CandidateClickHolder(hasCandidates, hasAssociation, onCandidateSelect, onCandidateLongClick, onAssociationSelect)
     }
-    clickHolder.bridge = bridge
     clickHolder.hasCandidates = hasCandidates
     clickHolder.hasAssociation = hasAssociation
     clickHolder.onCandidateSelect = onCandidateSelect
@@ -681,7 +679,7 @@ internal fun JiancaiCandidateBar(
                     val isFirst = idx == 0 && hasCandidates
                     val onClick = remember(clickHolder, idx) {
                         {
-                            clickHolder.bridge.pressSound("cand_$idx")
+                            // 选词和联想由服务层统一反馈，避免同一次点击播放两声。
                             if (clickHolder.hasCandidates) clickHolder.onCandidateSelect(idx)
                             else clickHolder.onAssociationSelect(idx)
                         }

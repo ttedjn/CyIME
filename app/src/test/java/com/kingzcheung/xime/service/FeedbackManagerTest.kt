@@ -292,6 +292,15 @@ class FeedbackManagerTest {
         verify(view, times(2)).performHapticFeedback(eq(HapticFeedbackConstants.KEYBOARD_TAP), any())
     }
 
+    @Test fun rapidDeleteAfterReleaseAlwaysGivesAnotherTap() {
+        val view = mock<View>()
+        val m = manager(HapticMode.Enabled)
+        m.performKeyPressDownEffect("delete", view, nowUptime = 1_000L)
+        m.endDeletePress()
+        m.performKeyPressDownEffect("delete", view, nowUptime = 1_045L)
+        verify(view, times(2)).performHapticFeedback(eq(HapticFeedbackConstants.KEYBOARD_TAP), any())
+    }
+
     @Test fun `delete repeat timing`() {
         org.junit.Assert.assertFalse(FeedbackManager.isDeleteRepeat(500L, 0L))
         org.junit.Assert.assertTrue(FeedbackManager.isDeleteRepeat(530L, 500L))

@@ -1872,6 +1872,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         // 组合态：退格走 Rime，更新候选栏。删空时清掉组合后再读结果，旧结果过期会被丢掉，最后一个字母删不掉（11-03）。
                         sendTransformedResult(service.rimeEngine.tryDeleteCompositionAndGetResult())
                     } else {
+                        silenceEmptyFieldRepeat()
                         deleteInToolPanelField()
                     }
                     return
@@ -1943,6 +1944,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         sendTransformedResult(service.rimeEngine.tryDeleteCompositionAndGetResult())
                     } else {
                         // 无组合态 → 按焦点路由删除表单内（文本框/触发编码框）已上屏文字
+                        silenceEmptyFieldRepeat()
                         service.deleteInQuickSendForm()
                     }
                     return
@@ -3604,6 +3606,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     }
 
     /** Backspace in the tool panel / clipboard search field: the selection, or the character before the caret. */
+    private fun silenceEmptyFieldRepeat() {
+        val hold = com.kingzcheung.xime.keyboard.RepeatInput.current.get() ?: return
+        if (!service.hasBackspaceSoundTarget()) hold.deferFeedback(null)
+    }
+
     private fun deleteInToolPanelField() {
         ToolPanelEditTextHolder.editText?.let { et ->
             val text = et.text ?: return@let
@@ -3728,23 +3735,29 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         if (service.uiState.value.showQuickSendForm) {
             withEditor {
                 if (owner != service.uiState.value.inputSessionId) return@withEditor
+                hold?.markHandled(service.hasBackspaceSoundTarget())
                 service.deleteInQuickSendForm()
             }
             return
         }
         // 号码框里打着短语编码字母（字母没进框）：退格删掉最后一个字母，不删框里的字。
-        if (fieldPhraseCode.isNotEmpty() && withEditor { owner == service.uiState.value.inputSessionId && deleteFieldPhraseCode() }) return
+        if (fieldPhraseCode.isNotEmpty() && withEditor { owner == service.uiState.value.inputSessionId && deleteFieldPhraseCode() }) {
+            hold?.markHandled()
+            return
+        }
         // 工具面板/剪贴板搜索框：九键的退格不经 routeKeyPress，没有拼音时由九键控制器直接转到这里。
         // 删框里的字，不能落到后面应用的输入框（用户 10-30：剪贴板搜索只能输入，不能删除）。
         if (service.uiState.value.toolPanelInputFocused) {
             withEditor {
                 if (owner != service.uiState.value.inputSessionId) return@withEditor
+                hold?.markHandled(service.hasBackspaceSoundTarget())
                 deleteInToolPanelField()
             }
             return
         }
         if (usesDirectFieldInput) {
             withEditor {
+                hold?.markHandled(service.hasBackspaceSoundTarget())
                 service.predictionManager.invalidatePendingPredictions()
                 service.candidateState.value = CandidateState()
                 service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
@@ -3826,6 +3839,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 val digitsBefore = if (candState.isDigitPhraseList) digitPhraseContext() else null
                 // 正在改的那串数字不按打的记（接着打时从输入框里重新读整串）；早就打完的那串这时记下。
                 finishNumberRunBeforeDelete()
+                hold?.markHandled(service.hasBackspaceSoundTarget())
                 service.sendDeleteKey()
                 // 打数字给的短语：按删后剩下的数字重新给。
                 if (digitsBefore != null) refreshDigitPhrasesAfterDelete(digitsBefore.dropLastCharacter())
@@ -3950,6 +3964,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                             candState.isDeletionRecovery)
                     val before = if (offer && !candState.isDigitPhraseList) characterAboutToBeDeleted() else null
                     finishNumberRunBeforeDelete()
+                    hold?.markHandled(service.hasBackspaceSoundTarget())
                     service.sendDeleteKey()
                     if (owner != service.uiState.value.inputSessionId) return@withEditor word
                     val current = service.candidateState.value

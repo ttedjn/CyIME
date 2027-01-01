@@ -4,7 +4,7 @@ import android.view.KeyEvent
 
 /**
  * 外接实体键盘按键音：与软键盘共用「按键音」开关和音色；修饰键和组合快捷键不出声。
- * 按住自动重复时只有删除键每下都响（同软键盘长按连删，新一下切断上一下），其他键只响第一下。
+ * 按住自动重复时仅删除键继续发声，沿用软键盘连删的播放间隔。
  */
 object HardwareKeySound {
     fun soundFor(keyCode: Int, repeatCount: Int, ctrl: Boolean, alt: Boolean, meta: Boolean): String? {

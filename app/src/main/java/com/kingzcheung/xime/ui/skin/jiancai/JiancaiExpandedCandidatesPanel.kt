@@ -169,7 +169,6 @@ internal fun JiancaiExpandedCandidatesPanel(
                         .height(46.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .clickable {
-                            bridge.pressSound("cand_grid_$origIndex")
                             onCandidateSelect(origIndex, hasGlobal)
                             if (!keepFilterOnPick) {
                                 strokePrefix = ""

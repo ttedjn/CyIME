@@ -404,9 +404,12 @@ internal fun JiancaiDeleteKey(
         modifier = modifier
             .fillMaxHeight()
             .pointerInput(repeatIntervalMs, swipeThresholdPx, leftThresholdPx) {
+                var resetHighlight: kotlinx.coroutines.Job? = null
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
+                    resetHighlight?.cancel()
+                    val highlightedAt = android.os.SystemClock.uptimeMillis()
                     pressedState.value = true
                     currentPress?.invoke()
 
@@ -422,7 +425,6 @@ internal fun JiancaiDeleteKey(
                             repeat.stop()
                             repeatJob.cancel()
                             currentDelete()
-                            pressedState.value = false
                         }
                     }
 
@@ -432,8 +434,10 @@ internal fun JiancaiDeleteKey(
                             repeating = true
                             KeyPressOrder.settleOlderThan(pressOrder)
                             while (repeat.isActive) {
-                                currentPress?.invoke()
-                                repeat.dispatch(currentDelete)
+                                repeat.dispatch {
+                                    currentPress?.invoke()
+                                    currentDelete()
+                                }
                                 delay(repeatIntervalMs)
                             }
                         }
@@ -482,7 +486,14 @@ internal fun JiancaiDeleteKey(
                         repeat.stop()
                         repeatJob.cancel()
                         KeyPressOrder.end(pressOrder)
-                        pressedState.value = false
+                        // 快速点按可能在同一帧内按下又松手。只延长高亮，不延迟删除或抬手回调。
+                        if (!moved && !repeating && android.os.SystemClock.uptimeMillis() - highlightedAt < 70L) {
+                            resetHighlight = scope.launch {
+                                androidx.compose.runtime.withFrameNanos { }
+                                delay(70L)
+                                pressedState.value = false
+                            }
+                        } else pressedState.value = false
                         currentRelease?.invoke()
                     }
                 }

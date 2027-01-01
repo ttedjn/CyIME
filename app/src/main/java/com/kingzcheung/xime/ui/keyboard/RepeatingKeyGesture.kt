@@ -102,8 +102,10 @@ internal suspend fun PointerInputScope.detectRepeatingKeyGestures(
             }
             if (hold == null) hold = actions.startDeleteHold?.invoke()
             while (repeat.isActive) {
-                actions.onPress()
-                repeat.dispatch(onHold)
+                repeat.dispatch {
+                    actions.onPress()
+                    onHold()
+                }
                 delay(actions.repeatIntervalMs)
             }
         } }

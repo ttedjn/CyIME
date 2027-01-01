@@ -16,6 +16,7 @@ import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
 import com.kingzcheung.xime.R
+import com.kingzcheung.xime.keyboard.RepeatInput
 import com.kingzcheung.xime.settings.SettingsPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -212,6 +213,10 @@ class FeedbackManager(private val context: Context) {
         /** 删除音连发时只保留最新一层；其他按键音照常可以重叠。 */
         fun chokesPrevious(keyType: String): Boolean = keyType == "delete"
 
+        // 两套机械轴退格音在约 60 ms 还有回弹声，最快档也要留出回弹和衰减时间。
+        internal fun repeatSoundDue(now: Long, last: Long?, speed: com.kingzcheung.xime.keyboard.DeleteRepeatSpeed) =
+            last == null || now - last >= maxOf(90L, speed.hapticGapMs)
+
         /** 按住删除键时每 30 ms 连删一下（「长按删除速度」标准档）；离上一下这么近的只能是连删，手指连点到不了。 */
         const val DELETE_REPEAT_GAP_MS = 80L
 
@@ -342,6 +347,8 @@ class FeedbackManager(private val context: Context) {
     }
 
     private fun initSoundPool() {
+        lastDeleteStream = 0
+        lastDeleteSoundAt = null
         val attrs = AudioAttributes.Builder()
             .setUsage(soundUsage(soundCapturable))
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -456,12 +463,16 @@ class FeedbackManager(private val context: Context) {
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
     }
 
-    fun playKeySound(keyType: String = "standard", hardware: Boolean = false) {
+    fun playKeySound(keyType: String = "standard", hardware: Boolean = false) =
+        enqueueSound(keyType, hardware, null)
+
+    private fun enqueueSound(keyType: String, hardware: Boolean, hold: RepeatInput?, repeated: Boolean = hold != null) {
         if (!soundEnabled) return
         if (soundPool == null) return
         val style = resolveKeySoundStyle(keySoundStyle, hardware)
         val volume = soundVolume / 100f
         val capturable = soundCapturable
+        val speed = deleteRepeatSpeed
         val postedAt = android.os.SystemClock.uptimeMillis()
         // 查勿扰 / 静音模式也是跨进程调用，一起放到声音线程。
         soundHandler().post {
@@ -469,15 +480,22 @@ class FeedbackManager(private val context: Context) {
             if (capturable && runCatching { mutedForCapture(context, true) }.getOrDefault(false)) return@post
             val pool = soundPool ?: return@post
             val soundId = resolveSoundId(soundIds, style, keyType) ?: return@post
-            // 长按删除每 30 ms 连发一次：新的一下切断上一下删除音，避免多层叠成刺耳的嗡声。
+            // 按实际播放时刻限速，避免声音线程短暂阻塞后补播一串。独立点按不受限。
+            val now = android.os.SystemClock.uptimeMillis()
+            if (repeated && (hold?.isActive == false || soundIsStale(postedAt, now) ||
+                    !repeatSoundDue(now, lastDeleteSoundAt, speed))) return@post
             if (chokesPrevious(keyType)) lastDeleteStream.takeIf { it != 0 }?.let { pool.stop(it) }
             val stream = pool.play(soundId, volume, volume, 1, 0, 1.0f)
-            if (chokesPrevious(keyType)) lastDeleteStream = stream
+            if (chokesPrevious(keyType)) {
+                lastDeleteStream = stream
+                if (stream != 0) lastDeleteSoundAt = now
+            }
         }
     }
 
     /** 只在声音线程上读写。 */
     private var lastDeleteStream = 0
+    private var lastDeleteSoundAt: Long? = null
 
     /** When a physical key last went down (uptime ms), sounding or not. */
     @Volatile var lastHardwareKeyUptime = 0L
@@ -500,7 +518,7 @@ class FeedbackManager(private val context: Context) {
         lastHardwareKeyUptime = event.eventTime
         val sound = HardwareKeySound.soundFor(event.keyCode, event.repeatCount,
             event.isCtrlPressed, event.isAltPressed, event.isMetaPressed) ?: return
-        playKeySound(sound, hardware = true)
+        enqueueSound(sound, hardware = true, hold = null, repeated = event.repeatCount > 0)
     }
 
     /**
@@ -532,7 +550,9 @@ class FeedbackManager(private val context: Context) {
         val light = keyUp || hfc == HapticFeedbackConstants.TEXT_HANDLE_MOVE
         // 部分机型（如红魔 / 努比亚、部分澎湃 / ColorOS 机型，#1151）对系统 KEYBOARD_RELEASE 返回 true 却不触发马达，
         // 导致「按键抬起振动」开启无效；抬起反馈改由下方原语 TICK / 预设 TICK / 短脉冲直接驱动，无马达时再兜底系统触感。
+        var triedSystem = false
         if (!keyUp && prefersSystemHaptic(bypassSystemKeyHaptic, custom, duration, amplitude, primitivesSupported, systemEnabled)) {
+            triedSystem = true
             if (view.performHapticFeedback(hfc, systemHapticFlags())) return
             // 系统没接（返回 false：厂商没映射这种触感、视图已脱离窗口等）时往下自己震，不让这一下没反馈。
         }
@@ -556,7 +576,7 @@ class FeedbackManager(private val context: Context) {
             // 自定义时长只在「启用」里有；和上面一样经 vibrateTouch 标用途（三星照旧不标）。
             vibrateTouch(VibrationEffect.createOneShot(duration,
                 if (hasAmplitudeControl && amplitude != 0) amplitude else VibrationEffect.DEFAULT_AMPLITUDE))
-        } else {
+        } else if (!triedSystem) {
             view.performHapticFeedback(hfc, systemHapticFlags())
         }
     }
@@ -610,21 +630,43 @@ class FeedbackManager(private val context: Context) {
     private var lastDeletePressUptime = 0L
     private var lastDeleteHapticUptime = 0L
 
+    // 松手后下一次按下必定是独立点击，不能被上一轮长按的振动间隔吞掉。
+    internal fun endDeletePress() {
+        lastDeletePressUptime = 0L
+    }
+
     fun performKeyPressDownEffect(key: String, view: View, nowUptime: Long = android.os.SystemClock.uptimeMillis()) {
         val type = KeyFeedbackType.fromKey(key)
-        playKeySound(type.sound)
-        if (type != KeyFeedbackType.DELETE) {
-            hapticFeedback(view, type = type)
+        val hold = if (type == KeyFeedbackType.DELETE) RepeatInput.current.get() else null
+        if (hold != null) {
+            if (!soundEnabled && hapticMode == HapticMode.Disabled) return
+            // 只对处理过的退格提供反馈，回主线程读取最新开关，松手后不补响、补振。
+            val handler = view.handler
+            hold.deferFeedback {
+                val acceptedAt = android.os.SystemClock.uptimeMillis()
+                handler?.post {
+                    val now = android.os.SystemClock.uptimeMillis()
+                    if (hold.isActive && !soundIsStale(acceptedAt, now)) {
+                        enqueueSound(type.sound, false, hold)
+                        deleteHaptic(view, now, true)
+                    }
+                }
+            }
             return
         }
-        // 连删：声音照旧每下都有，振动按「长按删除速度」的间隔隔开（标准档 100 ms）；单点删除照常每下都震。
+        playKeySound(type.sound)
+        if (type == KeyFeedbackType.DELETE) {
+            deleteHaptic(view, nowUptime, isDeleteRepeat(nowUptime, lastDeletePressUptime, deleteRepeatSpeed.repeatGapMs))
+        } else hapticFeedback(view, type = type)
+    }
+
+    private fun deleteHaptic(view: View, nowUptime: Long, repeat: Boolean) {
         val speed = deleteRepeatSpeed
-        val repeat = isDeleteRepeat(nowUptime, lastDeletePressUptime, speed.repeatGapMs)
         lastDeletePressUptime = nowUptime
         val customLong = if (hapticMode == HapticMode.Enabled) longPressDuration else 0L
         if (repeat && !deleteRepeatHapticDue(nowUptime, lastDeleteHapticUptime, deleteRepeatHapticGapMs(speed, customLong))) return
         lastDeleteHapticUptime = nowUptime
-        hapticFeedback(view, type = type, deleteRepeat = repeat)
+        hapticFeedback(view, type = KeyFeedbackType.DELETE, deleteRepeat = repeat)
     }
 
 

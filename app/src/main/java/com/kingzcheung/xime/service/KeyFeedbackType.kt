@@ -7,7 +7,7 @@ enum class KeyFeedbackType(val sound: String = "standard") {
 
     companion object {
         fun fromKey(key: String): KeyFeedbackType = when (key.lowercase().removePrefix("select_").removePrefix("arrow_")) {
-            "delete", "backspace", "clear_composition", "clear_all" -> DELETE
+            "delete", "backspace", "clear", "clear_composition", "clear_all" -> DELETE
             "enter" -> ENTER
             "space" -> SPACE
             "ime_switch", "ascii", "mode_change", "mode_change_symbol", "mode_change_number", "mode_change_common_symbol" -> MODE_SWITCH

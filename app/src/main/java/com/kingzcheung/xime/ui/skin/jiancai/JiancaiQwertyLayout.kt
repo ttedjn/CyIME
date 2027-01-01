@@ -392,8 +392,8 @@ private fun JiancaiLeftShiftOrEscKey(
             centerFontWeight = FontWeight.Medium,
             isSpecialKey = true,
             onTap = remember(bridge) { { bridge.clearAll() } },
-            onPress = remember(bridge) { { bridge.pressSound("esc") } },
-            onRelease = remember(bridge) { { bridge.releaseSound("esc") } },
+            onPress = remember(bridge) { { bridge.pressSound("clear_all") } },
+            onRelease = remember(bridge) { { bridge.releaseSound("clear_all") } },
         )
     } else {
         val shiftIcon = when (shiftMode) {

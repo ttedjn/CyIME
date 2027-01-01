@@ -9091,6 +9091,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         currentInputConnection?.deleteSurroundingTextInCodePoints(1, 0)
     }
 
+    /** 只用于连删音效。选区或光标未知时保留反馈，不为音效额外向宿主读文本。 */
+    internal fun hasBackspaceSoundTarget(): Boolean {
+        val target = uiState.value.inputTarget
+        if (!target.isInternal) return voiceHostCaret != 0
+        val editor = target.editText() ?: return false
+        return editor.selectionStart != 0 || editor.selectionEnd != 0
+    }
+
     /** 退格：开着「输入成对符号」且光标夹在一对空符号中间时两边一起删，否则照常发退格键。 */
     internal fun sendDeleteKey() {
         if (SettingsPreferences.isPairedSymbolsEnabled(this) && !hostSwallowsText() && deleteEmptyPairAroundCursor()) return
